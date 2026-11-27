@@ -39,13 +39,52 @@ const codeStyle = {
   transparent: z.boolean().optional(),
 };
 
-export const qrOptions = z.strictObject({
-  content: z.string().min(1).max(2048).refine((value) => Buffer.byteLength(value) <= 2048),
+const qrContent = z.string().min(1).max(2048).refine((value) => Buffer.byteLength(value) <= 2048);
+
+const qrInput = z.strictObject({
+  content: qrContent,
   ...codeStyle,
   size: z.int().min(128).max(1024).optional(),
   margin: z.int().min(0).max(16).optional(),
   errorCorrection: z.enum(['L', 'M', 'Q', 'H']).optional(),
 });
+
+const designLabel = (length: number) => z.string().max(length).regex(/^[^\x00-\x1f\x7f<>]*$/);
+const designColor = z.string().regex(/^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/);
+const qrDesign = z.strictObject({
+  schemaVersion: z.literal(1),
+  template: z.enum(['classic', 'rounded', 'dots', 'label']),
+  templateVersion: z.literal(1),
+  moduleShape: z.enum(['square', 'rounded', 'dots', 'soft', 'classy']).optional(),
+  finderOuter: z.enum(['square', 'rounded', 'circle']).optional(),
+  finderInner: z.enum(['square', 'rounded', 'dot']).optional(),
+  fill: z.enum(['solid', 'linear']).optional(),
+  textAlign: z.enum(['left', 'center', 'right']).optional(),
+  fontFamily: z.enum(['sans', 'serif', 'mono']).optional(),
+  fontWeight: z.enum(['normal', 'bold']).optional(),
+  moduleScale: z.int().min(85).max(100).optional(),
+  gradientAngle: z.int().min(0).max(180).optional(),
+  logoScale: z.int().min(8).max(20).optional(),
+  logoPadding: z.int().min(0).max(2).optional(),
+  captionSize: z.int().min(8).max(24).optional(),
+  finderColor: designColor.optional(),
+  finderInnerColor: designColor.optional(),
+  gradientColor: designColor.optional(),
+  frameColor: designColor.optional(),
+  captionColor: designColor.optional(),
+  headline: designLabel(60).optional(),
+  subtitle: designLabel(100).optional(),
+  frame: z.enum(['none', 'line', 'rounded', 'brackets', 'badge']).optional(),
+  caption: designLabel(60).optional(),
+  logoImageId: id.optional(),
+});
+
+export const qrOptions = qrInput.extend({ design: qrDesign.optional() });
+
+export const dynamicQrOptions = qrOptions.extend({
+  content: qrContent.optional().describe('Managed redirect URL. MCP resolves it from the project when omitted.'),
+}).refine((options) => Object.keys(options).length > 0, 'Specify at least one QR option.')
+  .meta({ minProperties: 1 });
 
 export const barcodeOptions = z.strictObject({
   type: z.enum(['code128', 'code39', 'ean13', 'ean8', 'upca', 'itf14']),
@@ -54,6 +93,17 @@ export const barcodeOptions = z.strictObject({
   scale: z.int().min(1).max(6).optional(),
   height: z.int().min(4).max(40).optional(),
   includeText: z.boolean().optional(),
+  design: qrDesign.pick({
+    schemaVersion: true, templateVersion: true, frame: true, frameColor: true,
+    caption: true, captionColor: true, captionSize: true, headline: true,
+    subtitle: true, textAlign: true, fontFamily: true, fontWeight: true,
+  }).extend({
+    template: z.enum(['classic', 'label']),
+    quietZone: z.int().min(12).max(32).optional(),
+    barTextSize: z.int().min(8).max(20).optional(),
+    barTextAlign: z.enum(['left', 'center', 'right']).optional(),
+    barTextPosition: z.enum(['above', 'below']).optional(),
+  }).optional(),
 });
 
 export const transformOptions = z.strictObject({

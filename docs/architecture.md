@@ -4,12 +4,22 @@ The executable starts the official MCP TypeScript SDK's stdio server. Its factor
 
 An adapter around the official `@imazeo/sdk` resolves the current project through `GET /v1/api-key/context`. The adapter pins the production origin, rejects redirects, bounds response reads, honors cancellation and captures request IDs, operation IDs and rate limit advice. Each MCP call can make a project-context request if the project ID has yet to be resolved, followed by the requested API action. A failed resolution can be attempted again on the next user call.
 
-## Production baseline
+## Conversion and processing contract
 
-The contract follows Imazeo API 1.0.0 and the [published developer OpenAPI](https://imazeo.com/openapi/imazeo-developer.json). DOCX creation uses `POST /v1/projects/{projectId}/conversions`. XLSX, PPTX and website creation use their explicit engine suffixes on the same base route. The server reports remote job state and uses caller-directed status checks. Feature availability depends on project entitlements.
+MCP submits conversions through `POST /v1/projects/{projectId}/conversions/{engine}`, where the engine is `docx`, `xlsx`, `pptx` or `website`. It lists recent jobs with `GET /v1/projects/{projectId}/conversions` and uses caller-directed status checks. Feature availability depends on project entitlements. See the [conversion guide](https://imazeo.com/docs/conversions/) for the API workflow.
 
 Processing uses an expiring credit quote, an explicit confirmation field and a user-retained UUID v4 idempotency key. The Imazeo API enforces quote ownership, expiry, pricing, request matching and plan admission. The server performs single attempts. Unknown or locally failed outcomes include recovery information with sanitized errors. When durable processing is disabled, use project usage to investigate uncertain outcomes before authorizing another attempt. Conversion jobs use their documented lookup route.
 
 Local file access is opt-in and independent for reads and writes. Reads are confined to regular unlinked files below a configured root, with a combined byte limit. Each output is staged in its destination directory and linked into place exclusively, so a concurrent call cannot overwrite an existing file. Multi-page output returns any files already published if a later write fails. Use account-controlled directories to protect the local filesystem from concurrent changes by untrusted processes.
 
 Account usage is available through the customer portal. MCP tools offer per-operation credit quotes, output counts, conversion and dynamic QR capabilities, and aggregate analytics. See [Security](../SECURITY.md) for the data transfer and credential boundaries.
+
+## Project media and analytics
+
+Use `imazeo_project_capabilities` with `detail: "outputs"` and `scope: "generated"` to count generated outputs. Use `imazeo_list_transformations` and `imazeo_list_artifacts` for paginated inventories. `imazeo_get_media` reads one record by `source` (`original`, `transform`, or `artifact`) and `id`. `imazeo_delete_media` requires confirmation for the selected record. Use `imazeo_save_artifact` to retain a preview and optionally its generation settings. Artifact responses omit saved request snapshots.
+
+Use `imazeo_get_dynamic_qr_analytics` for aggregate scan information. `imazeo_export_dynamic_qr_analytics` requires confirmation and saves detailed scan records as a new CSV in the configured output directory. The MCP response contains file metadata.
+
+## Dynamic QR appearance
+
+An appearance update with omitted `qrOptions.content` reads `GET /v1/projects/{projectId}/dynamic-codes/{id}` and sends that link's `redirectUrl` in the PATCH body. Both requests use the configured project key and share the MCP call deadline. The caller's expected revision and idempotency key are forwarded as supplied. The API validates the managed URL and decides revision conflicts and idempotent replays.

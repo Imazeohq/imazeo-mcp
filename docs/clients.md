@@ -1,8 +1,8 @@
 # Local MCP clients
 
-Use a supported Node.js version. The examples pin the npm release. For a source checkout, use `node` as the command and supply the absolute path to the built `dist/cli.js` as its only argument. If a Windows client cannot resolve `npx`, use `cmd.exe` with arguments `["/d", "/c", "npx", "--yes", "@imazeo/mcp@1.0.2"]`.
+Install a [supported Node.js version](../README.md#run-locally) on the same machine as your client. These examples pin the published npm release. For a source checkout, use `node` as the command and supply the absolute path to the built `dist/cli.js` as its only argument. If a Windows client cannot launch `npx` directly, use `cmd.exe` as the command with arguments `["/d", "/c", "npx", "--yes", "@imazeo/mcp@1.0.2"]`. Restart the client or reload its MCP configuration after changes.
 
-Add the optional `IMAZEO_INPUT_DIR` and `IMAZEO_OUTPUT_DIR` variables to the `env` object if you plan to upload or download files. Set each to the absolute path of a dedicated local directory. On Windows, escape backslashes in JSON or use forward slashes. Keep API keys and personal directory locations in private configuration.
+Add `IMAZEO_INPUT_DIR` to the server's `env` object to enable local uploads and `IMAZEO_OUTPUT_DIR` to enable local downloads. Set each to an existing, dedicated absolute directory path. The output directory must be writable and on a filesystem that supports hard links. On Windows, escape backslashes in JSON or use forward slashes. Keep API keys and personal directory locations in private configuration.
 
 ## Cursor
 

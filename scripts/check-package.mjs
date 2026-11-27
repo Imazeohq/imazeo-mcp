@@ -19,6 +19,7 @@ assert.equal(registry.version, pkg.version);
 assert.equal(identity.version, pkg.version);
 assert.equal(registry.repository.source, 'github');
 assert.equal(registry.repository.url, pkg.repository.url.replace(/^git\+/, '').replace(/\.git$/, ''));
+assert.equal(registry.websiteUrl, pkg.homepage);
 assert.equal(registry.packages.length, 1);
 const [entry] = registry.packages;
 assert.equal(entry.registryType, 'npm');

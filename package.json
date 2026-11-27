@@ -22,7 +22,7 @@
   "keywords": ["mcp", "model-context-protocol", "imazeo", "image-processing", "pdf", "document-rendering", "website-screenshot", "qr-code", "barcode"],
   "repository": { "type": "git", "url": "git+https://github.com/Imazeohq/imazeo-mcp.git" },
   "bugs": { "url": "https://github.com/Imazeohq/imazeo-mcp/issues" },
-  "homepage": "https://imazeo.com/docs/",
+  "homepage": "https://imazeo.com/docs/mcp/",
   "publishConfig": { "access": "public", "registry": "https://registry.npmjs.org" },
   "dependencies": {
     "@imazeo/sdk": "1.1.1",

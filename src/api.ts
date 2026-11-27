@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Imazeo } from '@imazeo/sdk';
+import type { ConversionRequestOptions, DocxOptions, UploadSource } from '@imazeo/sdk';
 import { ToolError } from './errors.js';
 
 const API_ORIGIN = 'https://api.imazeo.com';
@@ -41,7 +42,7 @@ export function createApi(apiKey: string, fetcher: typeof fetch = globalThis.fet
     ]);
     signal.throwIfAborted();
     const method = init?.method ?? 'GET';
-    const mutation = method === 'PATCH' ||
+    const mutation = method === 'PATCH' || method === 'DELETE' ||
       (method === 'POST' && !/\/(?:quote|lookup)$/.test(url.pathname));
 
     if (scope && mutation) {
@@ -106,14 +107,40 @@ export function createApi(apiKey: string, fetcher: typeof fetch = globalThis.fet
       throw new ToolError('INVALID_PROJECT', 'Imazeo returned an invalid project ID.');
     }
     projectId = result.projectId;
-    return { projectId };
+    return { projectId, keyId: result.keyId };
+  }
+
+  async function project(fetch = boundedFetch) {
+    const id = projectId ?? (await context()).projectId;
+    return new Imazeo({ ...options, projectId: id, fetch });
   }
 
   return {
     context,
-    async project() {
+    project,
+    async outputSummary(scope?: 'all' | 'generated') {
+      if (!scope) return (await project()).outputs.summary();
+      const client = await project((input, init) => {
+        const url = new URL(input instanceof Request ? input.url : input.toString());
+        url.searchParams.set('scope', scope);
+        return boundedFetch(url, init);
+      });
+      return client.outputs.summary();
+    },
+    async submitDocx(file: UploadSource, request: ConversionRequestOptions, renderOptions?: DocxOptions) {
       const id = projectId ?? (await context()).projectId;
-      return new Imazeo({ ...options, projectId: id });
+      const client = new Imazeo({
+        ...options,
+        projectId: id,
+        // Keep SDK upload encoding and response handling for this explicit destination.
+        fetch(input, init) {
+          const sdkUrl = new URL(input instanceof Request ? input.url : input.toString());
+          const url = new URL(`/v1/projects/${id}/conversions/docx`, API_ORIGIN);
+          url.search = sdkUrl.search;
+          return boundedFetch(url, init);
+        },
+      });
+      return client.conversions.docx(file, request, renderOptions);
     },
     run<T>(scope: RequestScope, action: () => Promise<T>) {
       return scopes.run(scope, action);

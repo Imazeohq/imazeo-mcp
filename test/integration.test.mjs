@@ -11,7 +11,7 @@ test('lists tool schemas and validates unknown and missing input without contact
   const h = await harness(t, () => assert.fail('Unexpected API call'));
   const { tools } = await h.client.listTools();
   const toolsByName = new Map(tools.map((tool) => [tool.name, tool]));
-  assert.equal(toolsByName.size, 26);
+  assert.equal(toolsByName.size, 31);
   for (const tool of tools) {
     assert.match(tool.name, /^imazeo_[a-z_]+$/);
     assert.equal(tool.inputSchema.type, 'object');
@@ -20,16 +20,38 @@ test('lists tool schemas and validates unknown and missing input without contact
   }
   assert.equal(toolsByName.get('imazeo_get_conversion').annotations.readOnlyHint, true);
   assert.equal(toolsByName.get('imazeo_cancel_conversion').annotations.destructiveHint, true);
+  assert.equal(toolsByName.get('imazeo_delete_media').annotations.destructiveHint, true);
+  assert.ok(toolsByName.get('imazeo_delete_media').inputSchema.required.includes('confirm'));
+  assert.ok(toolsByName.get('imazeo_export_dynamic_qr_analytics').inputSchema.required.includes('confirm'));
   assert.equal(toolsByName.get('imazeo_generate_qr').annotations.idempotentHint, false);
   assert.ok(toolsByName.get('imazeo_generate_qr').inputSchema.required.includes('quoteId'));
+  assert.ok(toolsByName.get('imazeo_generate_qr').inputSchema.properties.options.required.includes('content'));
+  const appearance = toolsByName.get('imazeo_update_dynamic_qr').inputSchema.properties.qrOptions;
+  assert.equal(appearance.required?.includes('content') ?? false, false);
+  assert.equal(appearance.minProperties, 1);
+  assert.equal(appearance.properties.design.additionalProperties, false);
+  assert.match('#A1B2C3', new RegExp(appearance.properties.design.properties.finderColor.pattern));
   error(await h.call('project_capabilities', { bogus: key }), 'INVALID_INPUT');
   error(await h.call('get_operation_result', { id: '../operations' }), 'INVALID_INPUT');
+  error(await h.call('delete_media', { source: 'original', id: jobId, confirm: false }), 'INVALID_INPUT');
+  error(await h.call('export_dynamic_qr_analytics', { id: jobId, output: 'scans.csv', confirm: false }), 'INVALID_INPUT');
   error(await h.call('generate_qr', { ...processing, options: { content: 'Hello' }, output: 'scan.png', confirm: false }), 'INVALID_INPUT');
+  error(await h.call('generate_qr', { ...processing, options: { format: 'png' }, output: 'scan.png' }), 'INVALID_INPUT');
+  const update = { id: jobId, expectedRevision: 0, idempotencyKey, confirm: true };
+  error(await h.call('update_dynamic_qr', { ...update, qrOptions: {} }), 'INVALID_INPUT');
+  error(await h.call('update_dynamic_qr', { ...update, qrOptions: { foreground: '#333' }, confirm: false }), 'INVALID_INPUT');
+  error(await h.call('update_dynamic_qr', { ...update, qrOptions: {
+    design: { schemaVersion: 1, template: 'label', templateVersion: 1, caption: '<svg>', logoScale: 21 },
+  } }), 'INVALID_INPUT');
+  error(await h.call('update_dynamic_qr', { ...update, qrOptions: {
+    design: { schemaVersion: 1, template: 'label', templateVersion: 1, barTextAlign: 'left' },
+  } }), 'INVALID_INPUT');
   assert.equal(h.requests.length, 0);
 });
 
 test('quotes before generating a QR code and downloads replay without embedding bytes', async (t) => {
   const content = 'https://example.com';
+  const design = { schemaVersion: 1, template: 'label', templateVersion: 1, caption: 'Scan me' };
   const h = await harness(t, (r) => {
     if (r.url.pathname === prefix + '/credits/quote') {
       assert.equal(r.method, 'POST');
@@ -42,7 +64,7 @@ test('quotes before generating a QR code and downloads replay without embedding 
     if (r.url.pathname === prefix + '/tools/qr') {
       assert.equal(r.headers.get('x-quote-id'), quoteId);
       assert.equal(r.headers.get('idempotency-key'), idempotencyKey);
-      assert.deepEqual(JSON.parse(r.body), { content });
+      assert.deepEqual(JSON.parse(r.body), { content, design });
       return binary('qr-bytes', 'image/png', { 'x-operation-id': operationId });
     }
     if (r.url.pathname === prefix + '/operations/lookup') {
@@ -53,7 +75,7 @@ test('quotes before generating a QR code and downloads replay without embedding 
     return binary('qr-bytes', 'image/png');
   });
   assert.equal(ok(await h.call('quote_credits', { kind: 'code.qr', units: 1 })).quote.credits, 1);
-  const result = ok(await h.call('generate_qr', { ...processing, options: { content }, output: 'scan.png' }));
+  const result = ok(await h.call('generate_qr', { ...processing, options: { content, design }, output: 'scan.png' }));
   assert.equal(result.operationId, operationId);
   assert.equal(result.files[0].name, 'scan.png');
   assert.equal(result.files[0].bytes, 8);
@@ -71,10 +93,58 @@ test('quotes before generating a QR code and downloads replay without embedding 
   assert.doesNotMatch(JSON.stringify(recovered), /qr-bytes/);
 });
 
-test('uses the production conversion creation routes, then supports polling, cancellation and saving', async (t) => {
+test('reads scoped outputs and project media and deletes only the selected record', async (t) => {
+  const bases = { original: '/images', transform: '/transforms', artifact: '/tools/artifacts' };
+  const record = { id: jobId, requestSnapshot: { content: 'private input' } };
+  const h = await harness(t, (r) => {
+    const route = r.url.pathname.slice(prefix.length);
+    assert.equal(r.url.pathname, prefix + route);
+    if (route === '/outputs/summary') {
+      assert.equal(r.url.searchParams.get('scope'), 'generated');
+      return json({ total: 1 });
+    }
+    if (route === bases.transform || route === bases.artifact) {
+      assert.equal(r.url.searchParams.get('page'), '2');
+      const response = Response.json({ success: true, data: [record], meta: { page: 2, pages: 3, limit: 1, total: 3 } });
+      return response;
+    }
+    assert.ok(Object.values(bases).some((base) => route === `${base}/${jobId}`));
+    return json(r.method === 'DELETE' ? { deleted: true } : record);
+  });
+  assert.equal(ok(await h.call('project_capabilities', { detail: 'outputs', scope: 'generated' })).outputs.total, 1);
+  assert.equal(ok(await h.call('list_transformations', { page: 2 })).items[0].id, jobId);
+  const artifacts = ok(await h.call('list_artifacts', { page: 2 }));
+  assert.deepEqual(artifacts.items, [{ id: jobId }]);
+  assert.equal(artifacts.page, 2);
+  for (const [source, base] of Object.entries(bases)) {
+    const result = ok(await h.call('get_media', { source, id: jobId }));
+    if (source === 'artifact') assert.deepEqual(result.artifact, { id: jobId });
+    assert.equal(h.requests.at(-1).url.pathname, `${prefix}${base}/${jobId}`);
+    assert.equal(h.requests.at(-1).method, 'GET');
+    ok(await h.call('delete_media', { source, id: jobId, confirm: true }));
+    assert.equal(h.requests.at(-1).url.pathname, `${prefix}${base}/${jobId}`);
+    assert.equal(h.requests.at(-1).method, 'DELETE');
+  }
+});
+
+test('exports dynamic QR scan analytics to a local CSV without returning scan details in MCP', async (t) => {
+  const csv = 'id,country\nscan-123,IN\n';
+  const h = await harness(t, (r) => {
+    assert.equal(r.method, 'GET');
+    assert.equal(r.url.pathname, `${prefix}/dynamic-codes/${jobId}/analytics/export`);
+    assert.equal(r.url.searchParams.get('country'), 'IN');
+    return binary(csv, 'text/csv; charset=utf-8');
+  });
+  const result = await h.call('export_dynamic_qr_analytics', { id: jobId, country: 'IN', output: 'scans.csv', confirm: true });
+  assert.equal(ok(result).files[0].name, 'scans.csv');
+  assert.doesNotMatch(JSON.stringify(result), /scan-123/);
+  assert.equal(await readFile(path.join(h.output, 'scans.csv'), 'utf8'), csv);
+});
+
+test('uses explicit conversion creation routes and supports listing, polling, cancellation and saving', async (t) => {
   const queued = (engine) => ({ id: jobId, projectId, status: 'queued', engine, credits: 1, result: null });
   const routes = {
-    '/conversions': 'docx', '/conversions/xlsx': 'xlsx',
+    '/conversions/docx': 'docx', '/conversions/xlsx': 'xlsx',
     '/conversions/pptx': 'pptx', '/conversions/website': 'website',
   };
   const h = await harness(t, (r) => {
@@ -99,6 +169,11 @@ test('uses the production conversion creation routes, then supports polling, can
       }
       return json(queued(engine), 202);
     }
+    if (endpoint === '/conversions') {
+      assert.equal(r.method, 'GET');
+      assert.equal(r.url.searchParams.get('engine'), 'docx');
+      return json([queued('docx')]);
+    }
     if (endpoint === '/conversions/lookup') {
       assert.equal(r.url.searchParams.get('key'), idempotencyKey);
       return json(queued('docx'));
@@ -118,6 +193,7 @@ test('uses the production conversion creation routes, then supports polling, can
   }
   const source = { engine: 'website', url: 'https://example.com/', options: { javascriptEnabled: false } };
   assert.equal(ok(await h.call('submit_conversion', { ...processing, source })).job.status, 'queued');
+  assert.equal(ok(await h.call('list_conversions', { engine: 'docx' })).jobs[0].id, jobId);
   assert.equal(ok(await h.call('get_conversion', { lookup: { by: 'key', idempotencyKey } })).job.id, jobId);
   assert.equal(ok(await h.call('get_conversion', { lookup: { by: 'id', id: jobId } })).job.status, 'completed');
   assert.equal(ok(await h.call('cancel_conversion', { id: jobId, confirm: true })).job.status, 'cancelled');
@@ -204,6 +280,73 @@ test('dynamic QR uses revision and idempotency and drops detailed scan records',
   assert.deepEqual(ok(await h.call('get_dynamic_qr_analytics', { id: jobId, bot: false })).analytics, { total: 1 });
 });
 
+test('resolves the managed redirect for dynamic QR appearance and preserves the revision and replay payload', async (t) => {
+  const redirectUrl = 'https://links.imazeo.com/r/Abcdefghijklmnopqrstuvwx';
+  const endpoint = prefix + '/dynamic-codes/' + jobId;
+  const qrOptions = {
+    format: 'svg', transparent: false, foreground: '#000', margin: 4,
+    design: { schemaVersion: 1, template: 'rounded', templateVersion: 1, moduleShape: 'rounded', finderColor: '#A1B2C3' },
+  };
+  const request = { id: jobId, expectedRevision: 3, idempotencyKey, confirm: true, qrOptions };
+  let revision = 3;
+  const h = await harness(t, (r) => {
+    assert.equal(r.url.pathname, endpoint);
+    if (r.method === 'GET') {
+      return json({ id: jobId, revision, redirectUrl, destination: 'https://example.com/destination' });
+    }
+    assert.equal(r.method, 'PATCH');
+    assert.equal(r.headers.get('idempotency-key'), idempotencyKey);
+    assert.deepEqual(JSON.parse(r.body), { expectedRevision: 3, qrOptions: { ...qrOptions, content: redirectUrl } });
+    revision = 4;
+    return json({ id: jobId, revision, qrOptions: { ...qrOptions, content: redirectUrl } });
+  });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = ok(await h.call('update_dynamic_qr', request));
+    assert.equal(result.code.revision, 4);
+    assert.deepEqual(result.code.qrOptions, { ...qrOptions, content: redirectUrl });
+  }
+  assert.deepEqual(h.requests.filter((r) => r.url.pathname === endpoint).map(({ method }) => method),
+    ['GET', 'PATCH', 'GET', 'PATCH']);
+});
+
+test('accepts an explicitly supplied managed QR URL without a lookup', async (t) => {
+  const qrOptions = { content: 'https://links.imazeo.com/r/Abcdefghijklmnopqrstuvwx', size: 512 };
+  const endpoint = prefix + '/dynamic-codes/' + jobId;
+  const h = await harness(t, (r) => {
+    assert.equal(r.url.pathname, endpoint);
+    assert.equal(r.method, 'PATCH');
+    assert.deepEqual(JSON.parse(r.body), { expectedRevision: 0, qrOptions });
+    return json({ id: jobId, revision: 1, qrOptions });
+  });
+  assert.equal(ok(await h.call('update_dynamic_qr', {
+    id: jobId, expectedRevision: 0, idempotencyKey, confirm: true, qrOptions,
+  })).code.revision, 1);
+  assert.equal(h.requests.filter((r) => r.url.pathname === endpoint).length, 1);
+});
+
+test('sends no dynamic QR mutation when the redirect lookup fails or returns an invalid URL', async (t) => {
+  const endpoint = prefix + '/dynamic-codes/' + jobId;
+  const responses = [
+    Response.json({ success: false, error: { code: 'DYNAMIC_CODE_NOT_FOUND', message: 'Unverified details' } }, { status: 404 }),
+    json({ id: jobId, revision: 0, destination: 'https://example.com/destination' }),
+    json({ id: jobId, revision: 0, redirectUrl: 'https://embedded:credentials@example.com/' }),
+  ];
+  const h = await harness(t, (r) => {
+    assert.equal(r.url.pathname, endpoint);
+    assert.equal(r.method, 'GET');
+    return responses.shift();
+  });
+  for (const code of ['DYNAMIC_CODE_NOT_FOUND', 'INVALID_RESPONSE', 'INVALID_RESPONSE']) {
+    const failure = error(await h.call('update_dynamic_qr', {
+      id: jobId, expectedRevision: 0, idempotencyKey, confirm: true, qrOptions: { foreground: '#000' },
+    }), code);
+    assert.equal(failure.outcomeUnknown, undefined);
+    assert.equal(failure.remoteAccepted, undefined);
+    assert.doesNotMatch(JSON.stringify(failure), /credentials|Unverified details/);
+  }
+  assert.deepEqual(h.requests.filter((r) => r.url.pathname === endpoint).map(({ method }) => method), ['GET', 'GET', 'GET']);
+});
+
 test('sanitizes rate limit errors and never retries failed mutations automatically', async (t) => {
   const h = await harness(t, (r) => {
     if (r.url.pathname === prefix + '/tools/qr') throw new Error('Connectivity error ' + key);
@@ -253,6 +396,7 @@ test('propagates MCP cancellation through response body reads', { timeout: 10_00
 
 test('stores an original and a bounded preview with exact upload lengths', async (t) => {
   const fixture = 'image fixture';
+  const requestSnapshot = { format: 'png', size: 384 };
   const h = await harness(t, async (r) => {
     assert.equal(r.method, 'POST');
     assert.equal(r.headers.get('x-upload-length'), String(Buffer.byteLength(fixture)));
@@ -264,7 +408,8 @@ test('stores an original and a bounded preview with exact upload lengths', async
     assert.equal(r.body.get('kind'), 'qr');
     assert.equal(r.body.get('displayName'), 'Menu code');
     assert.equal(r.body.get('contentType'), 'image/png');
-    return json({ _id: jobId, projectId, requestSnapshot: {} }, 201);
+    assert.deepEqual(JSON.parse(r.body.get('requestSnapshot')), requestSnapshot);
+    return json({ _id: jobId, projectId, requestSnapshot }, 201);
   });
   await writeFile(path.join(h.input, 'logo.png'), fixture);
   assert.equal(ok(await h.call('upload_image', { input: 'logo.png', confirm: true })).image._id, jobId);
@@ -272,7 +417,7 @@ test('stores an original and a bounded preview with exact upload lengths', async
     input: 'logo.png', name: 'PDF export', kind: 'pdf_extract', confirm: true,
   }), 'INVALID_FILE_TYPE');
   const artifact = ok(await h.call('save_artifact', {
-    input: 'logo.png', name: 'Menu code', kind: 'qr', confirm: true,
+    input: 'logo.png', name: 'Menu code', kind: 'qr', requestSnapshot, confirm: true,
   })).artifact;
   assert.deepEqual(artifact, { _id: jobId, projectId });
   assert.equal(h.requests.length, 3);
@@ -280,6 +425,10 @@ test('stores an original and a bounded preview with exact upload lengths', async
 
 test('inspects and extracts PDF pages and preserves leading zeroes in barcodes', async (t) => {
   const info = { pageCount: 1, encrypted: false, pages: [{ pageNumber: 1, width: 80, height: 100 }] };
+  const barcode = {
+    type: 'ean8', content: '0123456', format: 'svg', includeText: false,
+    design: { schemaVersion: 1, template: 'label', templateVersion: 1, barTextPosition: 'below' },
+  };
   const h = await harness(t, (r) => {
     if (r.url.pathname === prefix + '/tools/pdf/info') return json(info);
     if (r.url.pathname === prefix + '/tools/pdf/extract') {
@@ -288,7 +437,7 @@ test('inspects and extracts PDF pages and preserves leading zeroes in barcodes',
       return binary('%PDF-extracted', 'application/pdf');
     }
     if (r.url.pathname === prefix + '/tools/barcode') {
-      assert.deepEqual(JSON.parse(r.body), { type: 'ean8', content: '0123456', format: 'svg', includeText: false });
+      assert.deepEqual(JSON.parse(r.body), barcode);
       return binary('<svg/>', 'image/svg+xml');
     }
     assert.equal(r.url.pathname, prefix + '/operations/' + operationId + '/result');
@@ -302,7 +451,7 @@ test('inspects and extracts PDF pages and preserves leading zeroes in barcodes',
   assert.equal(extracted.files[0].name, 'selected.pdf');
   assert.deepEqual(ok(await h.call('get_operation_result', { id: operationId })).info, info);
   const generated = ok(await h.call('generate_barcode', {
-    ...processing, output: 'barcode.svg', options: { type: 'ean8', content: '0123456', format: 'svg', includeText: false },
+    ...processing, output: 'barcode.svg', options: barcode,
   }));
   assert.equal(generated.files[0].name, 'barcode.svg');
 });

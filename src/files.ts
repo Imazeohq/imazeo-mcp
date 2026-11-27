@@ -10,6 +10,7 @@ const extensions: Record<string, readonly string[]> = {
   'image/png': ['.png'], 'image/jpeg': ['.jpg', '.jpeg'], 'image/webp': ['.webp'],
   'image/gif': ['.gif'], 'image/avif': ['.avif'],
   'image/svg+xml': ['.svg'], 'application/pdf': ['.pdf'],
+  'text/csv': ['.csv'],
 };
 
 export const imageTypes: Record<string, string> = {

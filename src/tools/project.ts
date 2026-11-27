@@ -1,16 +1,17 @@
 import { z } from 'zod';
 import type { Register } from '../server.js';
-import type { ConversionJob } from '@imazeo/sdk';
+import type { ConversionJob, QrGenerateInput } from '@imazeo/sdk';
 import { documentTypes } from '../files.js';
 import { ToolError } from '../errors.js';
 import { saveResult } from './media.js';
 import {
-  confirmation, conversion, conversionEngines, httpUrl, id, idempotencyKey, output,
+  confirmation, conversion, conversionEngines, dynamicQrOptions, httpUrl, id, idempotencyKey, output,
   pagination, processing, qrOptions, quoteKinds,
 } from '../schemas.js';
 
 const dynamicStatus = z.enum(['active', 'paused', 'deleted']);
 const name = z.string().trim().min(1).max(100);
+const managedRedirectUrl = httpUrl.pipe(qrOptions.shape.content);
 
 function jobSummary(job: ConversionJob) {
   const { options: _options, result, ...metadata } = job;
@@ -19,16 +20,26 @@ function jobSummary(job: ConversionJob) {
   return { ...metadata, result: dimensions };
 }
 
+const scanFilters = {
+  days: z.int().min(1).max(90).optional(),
+  device: z.enum(['desktop', 'mobile', 'tablet', 'bot', 'unknown']).optional(),
+  browser: z.enum(['chrome', 'edge', 'firefox', 'safari', 'other', 'unknown']).optional(),
+  country: z.string().regex(/^(?:[A-Za-z]{2}|unknown)$/).optional(), bot: z.boolean().optional(),
+};
+
 export function registerProject(register: Register) {
   register('project_capabilities',
     'Check the Imazeo project ID and optionally read conversion, dynamic QR, or output availability information.',
-    z.strictObject({ detail: z.enum(['identity', 'conversions', 'dynamic_qr', 'outputs']).optional() }), 'read',
-    async ({ detail }, { api }) => {
+    z.strictObject({
+      detail: z.enum(['identity', 'conversions', 'dynamic_qr', 'outputs']).optional(),
+      scope: z.enum(['all', 'generated']).optional().describe('Scope for output counts.'),
+    }), 'read',
+    async ({ detail, scope }, { api }) => {
       if (!detail || detail === 'identity') return api.context();
+      if (detail === 'outputs') return { outputs: await api.outputSummary(scope) };
       const sdk = await api.project();
       if (detail === 'conversions') return { conversions: await sdk.conversions.capabilities() };
-      if (detail === 'dynamic_qr') return { dynamicQr: await sdk.dynamicCodes.capabilities() };
-      return { outputs: await sdk.outputs.summary() };
+      return { dynamicQr: await sdk.dynamicCodes.capabilities() };
     });
 
   register('quote_credits',
@@ -83,8 +94,9 @@ export function registerProject(register: Register) {
       }
       const extension = ('.' + source.engine) as keyof typeof documentTypes;
       const [file] = await files.readMany([source.input], { [extension]: documentTypes[extension] }, signal);
-      const { conversions } = await api.project();
-      const job = await conversions[source.engine](file!, request, source.options);
+      const job = source.engine === 'docx'
+        ? await api.submitDocx(file!, request, source.options)
+        : await (await api.project()).conversions[source.engine](file!, request, source.options);
       return { job: jobSummary(job) };
     });
 
@@ -143,29 +155,46 @@ export function registerProject(register: Register) {
       ({ code: await (await api.project()).dynamicCodes.create(input, idempotencyKey) }));
 
   register('update_dynamic_qr',
-    'Change a dynamic QR link’s destination, name, analytics, appearance options, or status. Setting deleted retires the link. Confirm against the current revision.',
+    'Change a dynamic QR link’s destination, name, analytics, appearance options, or status. Supply qrOptions to replace its saved appearance. MCP reads the managed redirect URL when content is omitted. Setting deleted retires the link. Confirm against the current revision.',
     z.strictObject({
       id, expectedRevision: z.int().min(0), name: name.optional(), destination: httpUrl.optional(),
       status: dynamicStatus.optional(), analyticsEnabled: z.boolean().optional(),
-      qrOptions: qrOptions.optional(), idempotencyKey, confirm: confirmation,
+      qrOptions: dynamicQrOptions.optional(), idempotencyKey, confirm: confirmation,
     }), 'destructive',
     async ({ id, idempotencyKey, confirm: _confirm, ...input }, { api }) => {
       if (Object.values(input).filter((value) => value !== undefined).length < 2) {
         throw new ToolError('INVALID_INPUT', 'Specify at least one dynamic QR field to change.');
       }
-      return { code: await (await api.project()).dynamicCodes.update(id, input, idempotencyKey) };
+      const { dynamicCodes } = await api.project();
+      let qrOptions: QrGenerateInput | undefined;
+      if (input.qrOptions) {
+        let { content } = input.qrOptions;
+        if (content === undefined) {
+          const current = await dynamicCodes.get(id);
+          const redirect = managedRedirectUrl.safeParse(current?.redirectUrl);
+          if (!redirect.success) {
+            throw new ToolError('INVALID_RESPONSE', 'Imazeo returned an invalid dynamic QR redirect URL.');
+          }
+          content = redirect.data;
+        }
+        qrOptions = { ...input.qrOptions, content };
+      }
+      return { code: await dynamicCodes.update(id, { ...input, qrOptions }, idempotencyKey) };
     });
 
   register('get_dynamic_qr_analytics',
     'Read aggregate scan counts for one Imazeo dynamic QR link. Supports plan-gated date ranges and filters.',
-    z.strictObject({
-      id, days: z.int().min(1).max(90).optional(),
-      device: z.enum(['desktop', 'mobile', 'tablet', 'bot', 'unknown']).optional(),
-      browser: z.enum(['chrome', 'edge', 'firefox', 'safari', 'other', 'unknown']).optional(),
-      country: z.string().regex(/^(?:[A-Za-z]{2}|unknown)$/).optional(), bot: z.boolean().optional(),
-    }), 'read',
+    z.strictObject({ id, ...scanFilters }), 'read',
     async ({ id, ...query }, { api }) => {
       const { recent: _recent, ...analytics } = await (await api.project()).dynamicCodes.analytics(id, query);
       return { analytics };
+    });
+  register('export_dynamic_qr_analytics',
+    'Save the project link’s scan analytics CSV to a new local file. The file contains scan records. Confirm the export.',
+    z.strictObject({ id, ...scanFilters, output, confirm: confirmation }), 'download',
+    async ({ id, output, confirm: _confirm, ...query }, ctx) => {
+      await ctx.files.prepare(output, 'text/csv');
+      const result = await (await ctx.api.project()).dynamicCodes.exportAnalytics(id, query);
+      return ctx.files.save(output, [result], ctx.signal);
     });
 }

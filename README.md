@@ -1,18 +1,30 @@
 # Imazeo Media MCP Server
 
-The official Imazeo MCP server connects local AI clients to an Imazeo project over stdio. Process images and PDFs, render Office files and public websites, generate QR codes and barcodes, manage dynamic QR links, and save private outputs. The server is MIT-licensed. Imazeo API usage follows your project's plan, limits, storage quota and credit balance.
+The official Imazeo MCP server connects a local Model Context Protocol client to an Imazeo project over stdio. The server runs on your machine and sends processing requests to the Imazeo API. Process images and PDFs, render Office files and public websites to images, generate QR codes and barcodes, manage dynamic QR links, and save private outputs. The server is MIT-licensed. Imazeo API usage follows your project's plan, limits, storage quota and credit balance.
 
-[Imazeo](https://imazeo.com/) · [API documentation](https://imazeo.com/docs/) · [Customer portal](https://app.imazeo.com/) · [Imazeo on GitHub](https://github.com/Imazeohq)
+[Imazeo MCP guide](https://imazeo.com/docs/mcp/) · [npm package](https://www.npmjs.com/package/@imazeo/mcp) · [API documentation](https://imazeo.com/docs/) · [Imazeo Blog tutorials](https://blog.imazeo.com/guides/)
 
 ## Run locally
 
-Use Node.js 22.19 or later in the 22.x line, 24.x, or 26.x. Get an Imazeo project API key from the [customer portal](https://app.imazeo.com/). After the npm release, configure your MCP client to run the following command.
+Use Node.js 22.19 or later in the 22.x line, 24.x, or 26.x and an MCP client that can launch a local stdio server. Create an Imazeo project and issue a [project API key](https://imazeo.com/docs/authentication/). Configure the client to launch the published package with the following command.
 
 ~~~sh
 npx --yes @imazeo/mcp@1.0.2
 ~~~
 
-For a source checkout, run `npm ci` and `npm run build`. Configure the client to run `node` with the absolute path to `dist/cli.js`.
+Set the command to `npx` and give it `--yes` and the versioned package specifier as separate arguments. The client starts the server and uses its standard input and output for MCP messages.
+
+To build from source, clone the repository. To reproduce the npm release, check
+out the matching Git tag (prefixed with `v`) before installing dependencies.
+
+~~~sh
+git clone https://github.com/Imazeohq/imazeo-mcp.git
+cd imazeo-mcp
+npm ci
+npm run build
+~~~
+
+Configure the client to run `node` with the absolute path to `dist/cli.js` as its only argument.
 
 | Environment variable | Purpose |
 | --- | --- |
@@ -20,7 +32,7 @@ For a source checkout, run `npm ci` and `npm run build`. Configure the client to
 | `IMAZEO_INPUT_DIR` | Optional absolute path to an existing directory. Enables local uploads. |
 | `IMAZEO_OUTPUT_DIR` | Optional absolute path to an existing writable directory on a filesystem that supports hard links. Enables local downloads. |
 
-See [client configuration](docs/clients.md) for Cursor, Claude Desktop, Claude Code and VS Code. Call `imazeo_project_capabilities` with `{}` to check authentication without processing media.
+See [client configuration](docs/clients.md) for Cursor, Claude Desktop, Claude Code and VS Code. After starting the server, call `imazeo_project_capabilities` with `{}` to get the project ID without using processing credits. This connection check works without an input or output directory.
 
 ## Tools
 
@@ -40,15 +52,22 @@ All names below have the `imazeo_` prefix in MCP.
 
 1. Call `imazeo_quote_credits` with `{"kind":"code.qr","units":1}`.
 2. Review the credit amount and confirm with the user before the quote expires.
-3. Call `imazeo_generate_qr` with the quote's `id` as `quoteId`, a newly generated UUID v4 as `idempotencyKey`, and `confirm: true`. Use `{"content":"https://example.com","format":"png"}` as `options` and `menu.png` as `output`.
+3. Call `imazeo_generate_qr` with the returned `quote.id` as `quoteId`, a newly generated UUID v4 as `idempotencyKey`, and `confirm: true`. Use `{"content":"https://imazeo.com/","format":"png"}` as `options` and `menu.png` as `output`.
 4. Open `menu.png` from the configured output directory. The tool returns file metadata and an operation ID when the API provides one.
+
+### Update saved dynamic QR appearance
+
+1. Call `imazeo_get_dynamic_qr` with the link ID. Record `code.revision` and `code.redirectUrl` from the result.
+2. After approval, call `imazeo_update_dynamic_qr` with the same `id`, that revision as `expectedRevision`, a new UUID v4 `idempotencyKey`, and `confirm: true`. Set `qrOptions.content` to the returned `code.redirectUrl`, and include the appearance settings you want to save, such as `format: "svg"`, `size: 512`, and `foreground: "#000000"`.
+
+The update replaces the saved appearance options. Include any settings you want to keep.
 
 ### Render a DOCX page
 
 1. Put `report.docx` in the configured input directory. Call `imazeo_project_capabilities` with `{"detail":"conversions"}` to check that DOCX is enabled for the project.
 2. Request a one-unit `docx.render` quote and confirm its cost and file upload.
 3. Call `imazeo_submit_conversion` with `{"engine":"docx","input":"report.docx","options":{"page":1,"format":"png"}}` as `source`. Supply the reviewed quote ID, a new UUID v4 idempotency key and `confirm: true`.
-4. Call `imazeo_get_conversion` with a `lookup` object containing `by: "id"` and the returned job ID as `id`. When the status is completed, pass the ID to `imazeo_download_output` with source `conversion` and a new filename such as `report.png`. Use `imazeo_save_conversion` to retain the result in project storage.
+4. Call `imazeo_get_conversion` with a `lookup` object containing `by: "id"` and the returned `job.id` as `id`. When the status is completed, pass the ID to `imazeo_download_output` with source `conversion` and a new filename such as `report.png`. Set `IMAZEO_OUTPUT_DIR` for the download. To retain the result in project storage, confirm and call `imazeo_save_conversion`.
 
 ### Processing and recovery
 
