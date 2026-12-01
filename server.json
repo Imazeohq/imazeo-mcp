@@ -8,7 +8,7 @@
     "source": "github"
   },
   "version": "1.0.2",
-  "websiteUrl": "https://imazeo.com/docs/",
+  "websiteUrl": "https://github.com/Imazeohq/imazeo-mcp",
   "packages": [
     {
       "registryType": "npm",

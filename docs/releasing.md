@@ -1,16 +1,18 @@
 # Releasing Imazeo Media
 
-Release from `Imazeohq/imazeo-mcp` with the npm package `@imazeo/mcp` and the MCP Registry name `com.imazeo/media`. Release steps require maintainer authorization.
+Release from `Imazeohq/imazeo-mcp` with the npm package `@imazeo/mcp`, the JSR package `@imazeo/mcp-server` and the MCP Registry name `com.imazeo/media`. Release steps require maintainer authorization.
 
 ## Release a new version
 
-After the [first publication](#first-publication) and [trusted publisher setup](#trusted-publishing-for-subsequent-versions), merge the changes you want to release into `main`. Put any changelog notes under `## Unreleased` before merging them.
+Merge the changes into `main` after configuring trusted publishing. Put
+completed changes under `## Unreleased` so the release workflow can record
+them under the new version.
 
 1. Open **Actions → Create MCP release → Run workflow** and select `main`.
 2. Choose `patch` for a fix, `minor` for a compatible feature, or `major` for a breaking release. Leave the confirmation checkbox clear to see the exact next tag in the run summary.
 3. Run the workflow again with the same choice and check confirmation to release. GitHub checks the chosen version against npm and existing Git tags, then tests and pushes the release commit and its annotated tag together. Resolve an unpublished current tag before starting a new release.
 
-GitHub dispatches **Release MCP package** on the new tag. That run publishes to npm through OIDC and creates a GitHub Release with the checked tarball and `server.json`. The workflow uses `GITHUB_TOKEN` to push `main` and the tag, so GitHub rules for those refs must permit the release write.
+GitHub dispatches **Release MCP package** on the new tag. Separate jobs publish the same version to npm and JSR through OIDC. After npm succeeds, the workflow creates a GitHub Release with the checked tarball and `server.json`. The workflow uses `GITHUB_TOKEN` to push `main` and the tag, so GitHub rules for those refs must permit the release write.
 
 To open the workflow in your browser from a terminal, sign in to the GitHub CLI and run the following from this repository.
 
@@ -18,20 +20,13 @@ To open the workflow in your browser from a terminal, sign in to the GitHub CLI 
 npm run release
 ```
 
+## Set up JSR trusted publishing
+
+In [JSR package settings](https://jsr.io/@imazeo/mcp-server/settings), link `Imazeohq/imazeo-mcp` as the GitHub repository. The JSR entry point is the stdio CLI for Deno. Use `npx --yes @imazeo/mcp` for Node.js and keep the npm package name in MCP Registry submissions.
+
 ## Publish to npm
 
-### First publication
-
-npm requires an existing package before you can add a trusted publisher. A publish log can show signed provenance before npm rejects the upload with `E404`. If `@imazeo/mcp` is still absent, download and extract the `imazeo-mcp-v1.0.1` artifact from the existing `v1.0.1` workflow run. If the artifact expired, run **Release MCP package** on that tag with publication unchecked to regenerate it. From the directory containing the tarball, an authorized `@imazeo` maintainer can publish it with an interactive npm login and two-factor authentication. [v1.0.1 workflow run](https://github.com/Imazeohq/imazeo-mcp/actions/runs/45367185621) · [npm trust prerequisites](https://docs.npmjs.com/cli/v11/commands/npm-trust/)
-
-```sh
-npm login --registry=https://registry.npmjs.org
-npm publish ./imazeo-mcp-1.0.1.tgz --access public --ignore-scripts
-```
-
-If you need to select the existing tag from a terminal, run `gh workflow run publish.yml --repo Imazeohq/imazeo-mcp --ref v1.0.1 -f publish=false`.
-
-### Trusted publishing for subsequent versions
+### Configure npm trusted publishing
 
 Configure the `npm` GitHub environment with deployment rules allowing release tags. GitHub publishes automatically unless the environment has a reviewer or other approval gate. When the next version is ready, add the following trusted publisher in `@imazeo/mcp` package settings on npmjs.com. Complete its first successful publish within two days of creating the connection. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
 
@@ -48,16 +43,16 @@ If publication still returns `E404` once the package is public, verify the exact
 
 ### Retry an existing tag
 
-When a later release fails before npm accepts it, fix the underlying issue and rerun the failed job for that tag. You can also run **Release MCP package** manually on the same tag and check its publish option. The GitHub CLI supports an exact tag ref if needed.
+If one registry fails, fix the issue and use **Re-run failed jobs** on the tagged run. To publish to both registries from an existing unpublished tag, run **Release MCP package** manually on that tag and check its publish option. The GitHub CLI supports an exact tag ref if needed.
 
 ```sh
-gh workflow run publish.yml --repo Imazeohq/imazeo-mcp --ref v1.0.2 -f publish=true
+gh workflow run publish.yml --repo Imazeohq/imazeo-mcp --ref vX.Y.Z -f publish=true
 ```
 
 Verify the published version and `mcpName` before submitting the registry listing.
 
 ```sh
-npm view @imazeo/mcp@1.0.1 version mcpName repository.url
+npm view @imazeo/mcp@X.Y.Z version mcpName repository.url
 ```
 
 Use the version you published in this command.

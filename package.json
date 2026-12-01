@@ -7,7 +7,7 @@
   "author": "Imazeo",
   "bin": { "imazeo-mcp": "dist/cli.js" },
   "mcpName": "com.imazeo/media",
-  "files": ["dist", "docs", "server.json", "CHANGELOG.md", "SECURITY.md", "CONTRIBUTING.md"],
+  "files": ["dist", "docs/clients.md", "server.json", "CHANGELOG.md", "SECURITY.md"],
   "engines": { "node": "^22.19.0 || ^24.0.0 || ^26.0.0" },
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -22,7 +22,7 @@
   "keywords": ["mcp", "model-context-protocol", "imazeo", "image-processing", "pdf", "document-rendering", "website-screenshot", "qr-code", "barcode"],
   "repository": { "type": "git", "url": "git+https://github.com/Imazeohq/imazeo-mcp.git" },
   "bugs": { "url": "https://github.com/Imazeohq/imazeo-mcp/issues" },
-  "homepage": "https://imazeo.com/docs/",
+  "homepage": "https://github.com/Imazeohq/imazeo-mcp",
   "publishConfig": { "access": "public", "registry": "https://registry.npmjs.org" },
   "dependencies": {
     "@imazeo/sdk": "1.1.1",

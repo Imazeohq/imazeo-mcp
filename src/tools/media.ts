@@ -5,7 +5,7 @@ import { ToolError } from '../errors.js';
 import { imageTypes, documentTypes, pdfPages } from '../files.js';
 import {
   barcodeOptions, confirmation, httpUrl, id, output, pathInput, pdfQuery, pdfSelection,
-  processing, qrOptions, rasterFormat, renderPages, transformOptions,
+  pagination, processing, qrOptions, rasterFormat, renderPages, transformOptions,
 } from '../schemas.js';
 
 const pdf = { '.pdf': documentTypes['.pdf'] };
@@ -16,6 +16,9 @@ const artifactTypes = {
   qr: codeTypes, barcode: codeTypes, pdf_render: previewTypes,
   pdf_merge: pdf, pdf_extract: pdf, image_transform: imageTypes,
 };
+const previewKind = z.enum(['qr', 'barcode', 'pdf_render', 'pdf_merge', 'pdf_extract', 'image_transform']);
+const artifactKind = z.enum([...previewKind.options, 'docx_render', 'xlsx_render', 'pptx_render', 'website_capture']);
+const mediaSource = z.enum(['original', 'transform', 'artifact']);
 
 function binaryMetadata(result: BinaryResult) {
   return {
@@ -172,6 +175,40 @@ export function registerMedia(register: Register) {
       q: z.string().min(1).max(100).optional(),
     }), 'read', async (query, { api, signal }) => (await api.project()).images.list(query, signal));
 
+  register('list_transformations',
+    'List retained image transformations with project metadata and pagination.',
+    z.strictObject(pagination), 'read',
+    async (query, { api, signal }) => (await api.project()).transforms.list(query, signal));
+
+  register('list_artifacts',
+    'List private saved artifacts by name prefix or artifact kind.',
+    z.strictObject({ ...pagination, q: z.string().max(100).optional(), kind: artifactKind.optional() }), 'read',
+    async (query, { api }) => {
+      const { items, ...page } = await (await api.project()).artifacts.list(query);
+      return { ...page, items: items.map(({ requestSnapshot: _snapshot, ...artifact }) => artifact) };
+    });
+
+  register('get_media',
+    'Read project metadata for an original image, retained transformation, or saved artifact.',
+    z.strictObject({ source: mediaSource, id }), 'read',
+    async ({ source, id }, { api, signal }) => {
+      const sdk = await api.project();
+      if (source === 'original') return { image: await sdk.images.get(id, signal) };
+      if (source === 'transform') return { transform: await sdk.transforms.get(id, signal) };
+      const { requestSnapshot: _snapshot, ...artifact } = await sdk.artifacts.get(id);
+      return { artifact };
+    });
+
+  register('delete_media',
+    'Delete an original image, retained transformation, or saved artifact from the configured project. Confirm the source and record ID before deleting.',
+    z.strictObject({ source: mediaSource, id, confirm: confirmation }), 'destructive',
+    async ({ source, id }, { api, signal }) => {
+      const sdk = await api.project();
+      if (source === 'original') return sdk.images.delete(id, signal);
+      if (source === 'transform') return sdk.transforms.delete(id, signal);
+      return sdk.artifacts.delete(id);
+    });
+
   register('list_outputs',
     'List private outputs and originals associated with the key’s project. Use each item’s downloadSource and ID to download it.',
     z.strictObject({
@@ -191,19 +228,22 @@ export function registerMedia(register: Register) {
     });
 
   register('save_artifact',
-    'Upload a locally generated preview to Imazeo as a private project artifact. Uses project storage. Confirm the upload.',
+    'Upload a locally generated preview and optional generation settings to Imazeo as a private project artifact. Uses project storage. Confirm the upload.',
     z.strictObject({
       input: pathInput, name: z.string().trim().min(1).max(120),
-      kind: z.enum(['qr', 'barcode', 'pdf_render', 'pdf_merge', 'pdf_extract', 'image_transform']),
+      kind: previewKind,
       sourceImageId: id.optional(), confirm: confirmation,
+      requestSnapshot: z.record(z.string(), z.unknown())
+        .refine((value) => Buffer.byteLength(JSON.stringify(value)) <= 65_536, 'Generation settings exceed the multipart field limit.')
+        .optional().describe('Generation settings to retain for re-running the preview. Include only fields for the selected artifact kind.'),
     }), 'create',
-    async ({ input, name, kind, sourceImageId }, { api, files, signal }) => {
+    async ({ input, name, kind, sourceImageId, requestSnapshot }, { api, files, signal }) => {
       const [file] = await files.readMany([input], artifactTypes[kind], signal);
       if (!file?.contentType) {
         throw new ToolError('INVALID_FILE_TYPE', 'The preview must have a supported media extension.');
       }
       const artifact = await (await api.project()).artifacts.save(file, {
-        displayName: name, kind, contentType: file.contentType, sourceImageId,
+        displayName: name, kind, contentType: file.contentType, sourceImageId, requestSnapshot,
       });
       const { requestSnapshot: _snapshot, ...metadata } = artifact;
       return { artifact: metadata };

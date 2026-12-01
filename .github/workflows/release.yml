@@ -10,7 +10,7 @@ on:
         default: patch
         options: [patch, minor, major]
       confirm:
-        description: Create the tag and publish to npm (leave unchecked for a preview)
+        description: Create the tag and publish to npm and JSR (leave unchecked for a preview)
         required: true
         type: boolean
         default: false
@@ -112,7 +112,7 @@ jobs:
       actions: write
     steps:
       # A push made with GITHUB_TOKEN does not trigger another push workflow.
-      - name: Dispatch npm publication on the new tag
+      - name: Dispatch publication on the new tag
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.prepare.outputs.tag }}

@@ -19,6 +19,7 @@ assert.equal(registry.version, pkg.version);
 assert.equal(identity.version, pkg.version);
 assert.equal(registry.repository.source, 'github');
 assert.equal(registry.repository.url, pkg.repository.url.replace(/^git\+/, '').replace(/\.git$/, ''));
+assert.equal(registry.websiteUrl, pkg.homepage);
 assert.equal(registry.packages.length, 1);
 const [entry] = registry.packages;
 assert.equal(entry.registryType, 'npm');
@@ -47,10 +48,10 @@ assert.equal(pack.name, pkg.name);
 assert.equal(pack.version, pkg.version);
 const files = pack.files.map(({ path }) => path).sort();
 assert.deepEqual(files, [
-  'CHANGELOG.md', 'CONTRIBUTING.md', 'LICENSE', 'README.md', 'SECURITY.md',
+  'CHANGELOG.md', 'LICENSE', 'README.md', 'SECURITY.md',
   'dist/api.js', 'dist/cli.js', 'dist/errors.js', 'dist/files.js', 'dist/schemas.js', 'dist/server.js',
   'dist/tools/media.js', 'dist/tools/project.js',
-  'docs/architecture.md', 'docs/clients.md', 'docs/releasing.md',
+  'docs/clients.md',
   'package.json', 'server.json',
 ].sort());
 const executable = await readFile(new URL('../' + pkg.bin['imazeo-mcp'], import.meta.url), 'utf8');
