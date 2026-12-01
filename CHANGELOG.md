@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 - Allow Dynamic QR appearance updates without a caller-supplied payload. The server resolves the managed redirect URL and accepts QR design options.
 - Submit DOCX jobs through the project API's DOCX conversion endpoint.
