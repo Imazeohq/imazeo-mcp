@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish to npm after preparing the release files
+        description: Publish to npm and JSR after preparing the release files
         required: true
         type: boolean
         default: false
@@ -59,6 +59,7 @@ jobs:
           overwrite: true
 
   publish:
+    name: Publish to npm
     # v1.0.0 bootstraps the npm package before a trusted publisher can be added.
     if: inputs.publish || (github.event_name == 'push' && github.ref_name != 'v1.0.0')
     needs: prepare
@@ -104,6 +105,31 @@ jobs:
       - name: Publish the checked package with npm provenance
         if: steps.registry.outputs.publish == 'true'
         run: npm publish "./release/imazeo-mcp-${GITHUB_REF_NAME#v}.tgz" --access public --provenance --ignore-scripts
+
+  publish-jsr:
+    name: Publish to JSR
+    if: inputs.publish || (github.event_name == 'push' && github.ref_name != 'v1.0.0')
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Prepare JSR package
+        run: node scripts/prepare-jsr.mjs "$RUNNER_TEMP/jsr-package"
+      - name: Check and publish to JSR (OIDC)
+        working-directory: ${{ runner.temp }}/jsr-package
+        run: |
+          npx --yes deno@2.9.6 publish --dry-run --no-lock
+          npx --yes deno@2.9.6 publish --no-lock
 
   github-release:
     needs: publish

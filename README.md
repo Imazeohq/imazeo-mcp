@@ -2,7 +2,7 @@
 
 The official Imazeo MCP server connects a local Model Context Protocol client to an Imazeo project over stdio. The server runs on your machine and sends processing requests to the Imazeo API. Process images and PDFs, render Office files and public websites to images, generate QR codes and barcodes, manage dynamic QR links, and save private outputs. The server is MIT-licensed. Imazeo API usage follows your project's plan, limits, storage quota and credit balance.
 
-[Imazeo MCP guide](https://imazeo.com/docs/mcp/) · [npm package](https://www.npmjs.com/package/@imazeo/mcp) · [API documentation](https://imazeo.com/docs/) · [Imazeo Blog tutorials](https://blog.imazeo.com/guides/)
+[Client setup](docs/clients.md) · [npm package](https://www.npmjs.com/package/@imazeo/mcp) · [API documentation](https://imazeo.com/docs/)
 
 ## Run locally
 
@@ -41,12 +41,12 @@ All names below have the `imazeo_` prefix in MCP.
 | Workflow | Tools |
 | --- | --- |
 | Project and credits | project_capabilities, quote_credits, get_operation, get_operation_result |
-| Images | upload_image, list_originals, transform_image |
+| Images | upload_image, list_originals, transform_image, list_transformations |
 | PDF | inspect_pdf, render_pdf, merge_pdfs, extract_pdf_pages |
 | Static codes | generate_qr, generate_barcode |
 | Office and website rendering | submit_conversion, list_conversions, get_conversion, cancel_conversion, save_conversion |
-| Private outputs | list_outputs, download_output, save_artifact |
-| Dynamic QR | list_dynamic_qr, get_dynamic_qr, create_dynamic_qr, update_dynamic_qr, get_dynamic_qr_analytics |
+| Private outputs | list_outputs, download_output, save_artifact, list_artifacts, get_media, delete_media |
+| Dynamic QR | list_dynamic_qr, get_dynamic_qr, create_dynamic_qr, update_dynamic_qr, get_dynamic_qr_analytics, export_dynamic_qr_analytics |
 
 ### Generate a QR code
 
@@ -58,7 +58,7 @@ All names below have the `imazeo_` prefix in MCP.
 ### Update saved dynamic QR appearance
 
 1. Call `imazeo_get_dynamic_qr` with the link ID. Record `code.revision` and `code.redirectUrl` from the result.
-2. After approval, call `imazeo_update_dynamic_qr` with the same `id`, that revision as `expectedRevision`, a new UUID v4 `idempotencyKey`, and `confirm: true`. Set `qrOptions.content` to the returned `code.redirectUrl`, and include the appearance settings you want to save, such as `format: "svg"`, `size: 512`, and `foreground: "#000000"`.
+2. After approval, call `imazeo_update_dynamic_qr` with the same `id`, that revision as `expectedRevision`, a new UUID v4 `idempotencyKey`, and `confirm: true`. Include the appearance settings in `qrOptions`, such as `format: "svg"`, `size: 512`, and `foreground: "#000000"`. The server uses the managed redirect URL when `content` is omitted.
 
 The update replaces the saved appearance options. Include any settings you want to keep.
 
@@ -81,11 +81,11 @@ Choose directories you control. Provide relative input paths with forward slashe
 
 ## Limits and troubleshooting
 
-- Project capabilities and the active plan control what you can use. Check current credits and account usage in the [customer portal](https://app.imazeo.com/). The account usage API requires a browser account session.
+- Project capabilities and the active plan control what you can use. Check current credits and account usage in the [customer portal](https://app.imazeo.com/).
 - The server exposes document rendering to images, selected-page PDF rendering, basic static code styling and aggregate dynamic QR analytics. It uses a single project key per process.
 - The local upload limit is 32 MiB per call. Responses from Imazeo are capped at 64 MiB. The server allows two calls in flight and applies a two-minute call deadline. The API or your MCP client can impose lower limits.
 - For authentication failures, check the project key and restart the client after updating its configuration. For a 429 response, wait according to the retry guidance. For a conflict, review the quote expiry, request key, job state or revision before retrying.
 - If a local write fails after processing, check `operationId` and `remoteAccepted` in the error. Recover retained output with a fresh filename when available. For multi-page results, the error can include files already written.
 - Use the client's MCP logs for startup diagnostics. The server emits protocol messages on stdout and diagnostics on stderr.
 
-[Architecture and API contract](docs/architecture.md) · [Contributing](CONTRIBUTING.md) · [Releasing](docs/releasing.md)
+[Architecture and API contract](https://github.com/Imazeohq/imazeo-mcp/blob/main/docs/architecture.md) · [Contributing](https://github.com/Imazeohq/imazeo-mcp/blob/main/CONTRIBUTING.md)
