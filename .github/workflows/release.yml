@@ -10,7 +10,7 @@ on:
         default: patch
         options: [patch, minor, major]
       confirm:
-        description: Create the tag and publish to npm and JSR (leave unchecked for a preview)
+        description: Create the tag and start publication (leave unchecked for a preview)
         required: true
         type: boolean
         default: false
@@ -115,8 +115,20 @@ jobs:
       - name: Dispatch publication on the new tag
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_DISPATCH_TOKEN: ${{ secrets.MCP_RELEASE_DISPATCH_TOKEN }}
           TAG: ${{ needs.prepare.outputs.tag }}
         run: |
-          gh workflow run publish.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" -f publish=true
-          printf 'Dispatched [Release MCP package](%s/%s/actions/workflows/publish.yml) for **%s**.\n' \
-            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$TAG" >> "$GITHUB_STEP_SUMMARY"
+          registry=npm
+          if [[ -n "$RELEASE_DISPATCH_TOKEN" ]]; then
+            registry=both
+          fi
+
+          GH_TOKEN="${RELEASE_DISPATCH_TOKEN:-$GH_TOKEN}" gh workflow run publish.yml \
+            --repo "$GITHUB_REPOSITORY" --ref "$TAG" -f publish=true -f "registry=$registry"
+
+          printf 'Dispatched [Release MCP package](%s/%s/actions/workflows/publish.yml) for **%s** with registry set to **%s**.\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$TAG" "$registry" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$registry" == npm ]]; then
+            printf '\nTo publish to JSR, sign in as a scope member and open the linked workflow. Click **Run workflow**, select tag **%s**, enable publishing, and choose registry **jsr**.\n' \
+              "$TAG" >> "$GITHUB_STEP_SUMMARY"
+          fi
