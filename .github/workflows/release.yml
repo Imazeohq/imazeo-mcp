@@ -74,6 +74,8 @@ jobs:
           overwrite: true
 
   tag:
+    outputs:
+      revision: ${{ steps.push.outputs.revision }}
     if: inputs.confirm
     needs: prepare
     runs-on: ubuntu-latest
@@ -90,6 +92,7 @@ jobs:
           name: mcp-release-patch
           path: ${{ runner.temp }}
       - name: Commit and push the release tag
+        id: push
         env:
           TAG: ${{ needs.prepare.outputs.tag }}
         run: |
@@ -103,32 +106,18 @@ jobs:
           git commit -m "Release @imazeo/mcp ${TAG#v}"
           git tag -a "$TAG" -m "@imazeo/mcp ${TAG#v}"
           git push --atomic --no-follow-tags origin HEAD:refs/heads/main "refs/tags/$TAG"
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-  dispatch:
+  publish:
     needs: [prepare, tag]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # Keep the initiating maintainer as the JSR OIDC actor.
+    uses: ./.github/workflows/publish.yml
     permissions:
+      contents: write
       actions: write
-    steps:
-      # A push made with GITHUB_TOKEN does not trigger another push workflow.
-      - name: Dispatch publication on the new tag
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_DISPATCH_TOKEN: ${{ secrets.MCP_RELEASE_DISPATCH_TOKEN }}
-          TAG: ${{ needs.prepare.outputs.tag }}
-        run: |
-          registry=npm
-          if [[ -n "$RELEASE_DISPATCH_TOKEN" ]]; then
-            registry=both
-          fi
-
-          GH_TOKEN="${RELEASE_DISPATCH_TOKEN:-$GH_TOKEN}" gh workflow run publish.yml \
-            --repo "$GITHUB_REPOSITORY" --ref "$TAG" -f publish=true -f "registry=$registry"
-
-          printf 'Dispatched [Release MCP package](%s/%s/actions/workflows/publish.yml) for **%s** with registry set to **%s**.\n' \
-            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$TAG" "$registry" >> "$GITHUB_STEP_SUMMARY"
-          if [[ "$registry" == npm ]]; then
-            printf '\nTo publish to JSR, sign in as a scope member and open the linked workflow. Click **Run workflow**, select tag **%s**, enable publishing, and choose registry **jsr**.\n' \
-              "$TAG" >> "$GITHUB_STEP_SUMMARY"
-          fi
+      id-token: write
+    with:
+      tag: ${{ needs.prepare.outputs.tag }}
+      revision: ${{ needs.tag.outputs.revision }}
+      publish: true
+      registry: both

@@ -1,10 +1,29 @@
 name: Release MCP package
+run-name: Release MCP ${{ inputs.tag || github.ref_name }} to ${{ inputs.registry || 'both registries' }}
 
 on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      revision:
+        required: true
+        type: string
+      registry:
+        required: true
+        type: string
+      publish:
+        required: true
+        type: boolean
   push:
     tags: ['v*']
   workflow_dispatch:
     inputs:
+      tag:
+        description: Existing release tag (required on main, for example v1.2.0)
+        type: string
+        required: false
       publish:
         description: Publish to the selected registries after preparing the release files
         required: true
@@ -21,12 +40,17 @@ permissions:
   contents: read
 
 concurrency:
-  group: npm-publish
+  group: mcp-publish-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   prepare:
-    if: github.repository == 'Imazeohq/imazeo-mcp' && github.ref_type == 'tag'
+    if: github.repository == 'Imazeohq/imazeo-mcp'
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      revision: ${{ steps.release.outputs.revision }}
+      npm: ${{ steps.release.outputs.npm }}
+      jsr: ${{ steps.release.outputs.jsr }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -34,20 +58,25 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+          ref: ${{ github.sha }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Verify release ref
+      - name: Resolve the release tag and authorized registries
+        id: release
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          RELEASE_REVISION: ${{ inputs.revision }}
+          REGISTRY: ${{ inputs.registry || 'both' }}
+          PUBLISH: ${{ inputs.publish }}
+        run: node scripts/publication.mjs
+      - name: Check out the verified commit
+        env:
+          REVISION: ${{ steps.release.outputs.revision }}
         run: |
-          git merge-base --is-ancestor HEAD origin/main
-          node --input-type=module <<'NODE'
-          import assert from 'node:assert/strict';
-          import { readFileSync } from 'node:fs';
-          const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
-          assert.match(version, /^\d+\.\d+\.\d+$/);
-          assert.equal(process.env.GITHUB_REF_NAME, `v${version}`, 'Select the tag matching the package version.');
-          NODE
+          git checkout --detach "$REVISION"
+          test "$(git rev-parse HEAD)" = "$REVISION"
       - run: npm ci --ignore-scripts
       - run: npm run lint
       - run: npm run typecheck
@@ -55,6 +84,7 @@ jobs:
       - run: npm run check:registry
       - run: npm run check:package -- --pack
       - name: Upload the checked tarball and registry manifest
+        if: github.ref_type == 'tag'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: imazeo-mcp-${{ github.ref_name }}
@@ -64,10 +94,27 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+  # npm trusts publish.yml in the tag-only npm environment. A bot can
+  # dispatch this part without changing the actor of the JSR job.
+  dispatch-npm:
+    if: github.ref == 'refs/heads/main' && needs.prepare.outputs.npm == 'true'
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start the tagged npm release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          gh workflow run publish.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" -f publish=true -f registry=npm
+          echo "Follow the [tagged npm run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/publish.yml?query=branch%3A$TAG) for $TAG." >> "$GITHUB_STEP_SUMMARY"
+
   publish:
     name: Publish to npm
-    # v1.0.0 bootstraps the npm package before a trusted publisher can be added.
-    if: (inputs.publish && inputs.registry != 'jsr') || (github.event_name == 'push' && github.ref_name != 'v1.0.0')
+    if: github.ref_type == 'tag' && needs.prepare.outputs.npm == 'true'
     needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -114,11 +161,9 @@ jobs:
 
   publish-jsr:
     name: Publish to JSR
-    # A scope member must start the workflow for JSR's OIDC membership check.
-    if: >-
-      github.actor != 'github-actions[bot]' &&
-      ((inputs.publish && inputs.registry != 'npm') || (github.event_name == 'push' && github.ref_name != 'v1.0.0'))
+    if: needs.prepare.outputs.jsr == 'true'
     needs: prepare
+    concurrency: mcp-jsr-${{ needs.prepare.outputs.tag }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -127,6 +172,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ needs.prepare.outputs.revision }}
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
