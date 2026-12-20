@@ -4,43 +4,44 @@ Release from `Imazeohq/imazeo-mcp` with the npm package `@imazeo/mcp`, the JSR p
 
 ## Release a new version
 
-Merge the changes into `main` after configuring trusted publishing. Put
-completed changes under `## Unreleased` so the release workflow can record
-them under the new version.
+Merge reviewed changes into `main`. Put completed changes under `## Unreleased` in the changelog. Choose **one** of the following paths per version. Use a GitHub account that can push releases and belongs to the JSR `@imazeo` scope.
 
-1. Open **Actions → Create MCP release → Run workflow** and select `main`.
-2. Choose `patch` for a fix, `minor` for a compatible feature, or `major` for a breaking release. Leave the confirmation checkbox clear to see the exact next tag in the run summary.
-3. Run the workflow again with the same choice and check confirmation to release. GitHub checks the chosen version against npm and existing Git tags, then tests and pushes the release commit and its annotated tag together. Check that the latest npm version and the current package version match before tagging.
+### From a local checkout
 
-GitHub dispatches **Release MCP package** on the new tag. With
-`MCP_RELEASE_DISPATCH_TOKEN` configured, the same run publishes to npm and
-JSR through OIDC. After npm succeeds, the workflow creates a GitHub Release
-with the checked tarball and `server.json`. The workflow uses
-`GITHUB_TOKEN` to push `main` and the tag, so GitHub rules for those refs
-must permit the release write.
+Start on clean `main` synchronized with `origin/main`. In PowerShell, run
 
-With no dispatch token set, the workflow publishes to npm. For JSR, start a
-fresh **Release MCP package** run from GitHub using a scope member account.
-Select the release tag and the `jsr` registry, then enable publication.
-
-To open the workflow in your browser from a terminal, sign in to the GitHub CLI and run the following from this repository.
-
-```sh
+```powershell
+$env:RELEASE_MODE = "true"
 npm run release
 ```
 
+Choose `patch`, `minor` or `major`. Review the proposed tag and type it exactly to confirm. The command checks npm and Git history, updates the versioned files, runs the project checks, commits and pushes the commit and annotated tag together. A failed check leaves local changes for inspection. If a push fails, inspect the local release commit and tag before retrying.
+
+Your tag push starts [Release MCP package](https://github.com/Imazeohq/imazeo-mcp/actions/workflows/publish.yml). Its npm and JSR jobs publish the same release through GitHub Actions. Local publication credentials are unnecessary.
+
+### From GitHub Actions
+
+1. Open [Create MCP release](https://github.com/Imazeohq/imazeo-mcp/actions/workflows/release.yml) and select `main`.
+2. Select the version increase. Leave confirmation clear for a preview.
+3. Confirm a new run with the same choice. The workflow tests and pushes the release commit and tag together. It calls the publishing workflow as the initiating maintainer for JSR and starts a separate npm run on the tag. Check both results.
+
+GitHub rules must allow the release workflow to write `main` and the release tag. The npm job runs under the tag's `npm` environment. Once npm succeeds, GitHub creates or completes the release with the checked tarball and `server.json`.
+
+## Retry an existing release
+
+Use [Release MCP package](https://github.com/Imazeohq/imazeo-mcp/actions/workflows/publish.yml) for an existing version. Keep **Use workflow from** on `main` to use the current workflow, then supply the existing tag in **Existing release tag**. Choose `jsr` to publish only to JSR, `npm` for npm and the GitHub Release, or `both` for both registries. Enable **Publish** and run. With publication unchecked, the workflow validates the release without publishing.
+
+For example, to retry JSR for `v1.2.0` using the GitHub CLI, run
+
+```sh
+gh workflow run publish.yml --repo Imazeohq/imazeo-mcp --ref main -f tag=v1.2.0 -f publish=true -f registry=jsr
+```
+
+The workflow verifies the tag against the package version and main history, then checks out the exact release commit. It skips an existing JSR version. For `actorNotScopeMember`, start a fresh run as a scope member. [GitHub reruns retain the original actor](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs).
+
 ## Set up JSR trusted publishing
 
-Link `Imazeohq/imazeo-mcp` to the package and keep the scope's membership
-check enabled. Open the publishing settings from the [JSR package](https://jsr.io/@imazeo/mcp-server) using a scope member account.
-
-To publish to both registries from **Create MCP release**, create a
-fine-grained GitHub token using a GitHub account that belongs to the JSR
-`@imazeo` scope. Select only `Imazeohq/imazeo-mcp` and grant the repository
-permission **Actions → Read and write**. Save the token as the
-`MCP_RELEASE_DISPATCH_TOKEN` Actions repository secret. The token starts the
-tagged workflow under that member's identity. The publishing jobs use
-short-lived OIDC credentials. [GitHub workflow dispatch permissions](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)
+Link [@imazeo/mcp-server](https://jsr.io/@imazeo/mcp-server) to `Imazeohq/imazeo-mcp` and keep [scope membership checks](https://jsr.io/docs/scopes#github-actions-publishing-security) enabled. [JSR authenticates the GitHub Actions run through OIDC](https://jsr.io/docs/publishing-packages#publishing-from-github-actions). No personal dispatch token is required.
 
 ## Publish to npm
 
@@ -59,17 +60,7 @@ Configure the `npm` GitHub environment with deployment rules allowing release ta
 
 If publication still returns `E404` once the package is public, verify the exact spelling of these settings, the direct publish permission, and whether the trusted publisher configuration has expired.
 
-### Retry an existing tag
-
-Use **Re-run failed jobs** after fixing a transient failure. For JSR
-`actorNotScopeMember`, start a new workflow run as a scope member. GitHub
-retries keep the original triggering account. Select `npm`, `jsr` or `both`
-when dispatching an existing tag manually. [JSR scope membership](https://jsr.io/docs/scopes#github-actions-publishing-security) ·
-[GitHub rerun behavior](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
-
-```sh
-gh workflow run publish.yml --repo Imazeohq/imazeo-mcp --ref "$(git describe --tags --exact-match)" -f publish=true -f registry=jsr
-```
+### Verify the npm package
 
 Verify the published version and `mcpName` before submitting the registry listing.
 

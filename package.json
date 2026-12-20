@@ -17,7 +17,7 @@
     "check:contract": "node scripts/contract.mjs",
     "check:package": "node scripts/check-package.mjs",
     "check:registry": "node scripts/check-registry.mjs",
-    "release": "gh workflow view release.yml --repo Imazeohq/imazeo-mcp --web",
+    "release": "node scripts/local-release.mjs",
     "prepack": "npm run build"
   },
   "keywords": ["mcp", "model-context-protocol", "imazeo", "image-processing", "pdf", "ocr", "html-to-pdf", "document-rendering", "website-screenshot", "qr-code", "barcode"],
