@@ -9,9 +9,15 @@ test('all documented client configurations declare the pinned stdio launch and p
   assert.ok(readme.split(/\r?\n/).includes(`npx --yes ${packageSpec}`));
   const doc = await readFile(new URL('../docs/clients.md', import.meta.url), 'utf8');
   const configs = [...doc.matchAll(/^~~~json\r?\n([\s\S]*?)^~~~/gm)].map((match) => JSON.parse(match[1]));
+  const env = configs.pop();
+  assert.deepEqual(env, {
+    IMAZEO_API_KEY: '${env:IMAZEO_API_KEY}',
+    IMAZEO_PDF_PASSWORD_INCOMING: '${env:IMAZEO_PDF_PASSWORD_INCOMING}',
+    IMAZEO_PDF_PASSWORD_DELIVERY: '${env:IMAZEO_PDF_PASSWORD_DELIVERY}',
+  });
   assert.equal(configs.length, 4);
   const expected = [
-    '${env:IMAZEO_API_KEY}', '<project-api-key>',
+    '${env:IMAZEO_API_KEY}', '',
     '${IMAZEO_API_KEY}', '${input:imazeo-api-key}',
   ];
   for (const [index, config] of configs.entries()) {

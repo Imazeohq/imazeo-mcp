@@ -15,7 +15,11 @@ export const processing = {
 };
 export const quoteKinds = [
   'code.qr', 'code.barcode', 'pdf.info', 'pdf.render', 'pdf.merge', 'pdf.extract',
-  'image.transform', 'docx.render', 'xlsx.render', 'pptx.render', 'website.capture',
+  'pdf.compress', 'pdf.flatten', 'pdf.repair', 'pdf.text', 'pdf.images', 'pdf.ocr', 'pdf.pdfa',
+  'pdf.metadata', 'pdf.form-fields', 'pdf.organize', 'pdf.watermark', 'pdf.page-numbers',
+  'pdf.crop', 'pdf.resize', 'pdf.split', 'pdf.protect', 'pdf.unlock', 'pdf.redact',
+  'image.transform', 'image.to-pdf', 'docx.render', 'xlsx.render', 'pptx.render', 'website.capture',
+  'html.capture', 'pdf.html-to-pdf', 'pdf.website-to-pdf', 'docx.to-pdf', 'xlsx.to-pdf', 'pptx.to-pdf',
 ] as const;
 export const pagination = {
   page: z.int().min(1).optional(),
@@ -106,7 +110,7 @@ export const barcodeOptions = z.strictObject({
   }).optional(),
 });
 
-export const transformOptions = z.strictObject({
+const transformFields = z.strictObject({
   width: dimension.optional(),
   height: dimension.optional(),
   fit: z.enum(['cover', 'contain', 'inside', 'fill']).optional(),
@@ -132,8 +136,12 @@ export const transformOptions = z.strictObject({
   extend: z.strictObject({ top: padding, right: padding, bottom: padding, left: padding }).optional(),
   background: color.optional(),
   position: z.enum(['center', 'entropy', 'attention']).optional(),
-}).refine(({ fit, width, height }) => !fit || fit === 'inside' || (width && height),
-  'The selected fit requires width and height.');
+});
+function validFit({ fit, width, height }: z.output<typeof transformFields>) {
+  return !fit || fit === 'inside' || Boolean(width && height);
+}
+export const transformOptions = transformFields.refine(validFit);
+export const imagePdfTransform = transformFields.omit({ format: true, quality: true }).refine(validFit);
 
 const pageNumber = z.int().min(1).max(100);
 const pages = z.strictObject({
@@ -173,70 +181,97 @@ const conversionStyle = {
   quality: rasterQuality.optional(),
 };
 
+
+export const docxOptions = z.strictObject({
+  ...conversionStyle,
+  fitSinglePage: z.boolean().optional(),
+  honorWordPageBreaks: z.boolean().optional(),
+  renderHeaders: z.boolean().optional(),
+  renderFooters: z.boolean().optional(),
+  renderFootnotes: z.boolean().optional(),
+  renderEndnotes: z.boolean().optional(),
+  repairBrokenRelationships: z.boolean().optional(),
+  unwrapSdt: z.boolean().optional(),
+  collapseMcAlternate: z.boolean().optional(),
+  ignoreImageWrap: z.boolean().optional(),
+  ignoreTableWrap: z.boolean().optional(),
+  applyWordChrome: z.boolean().optional(),
+  normalizeTheme: z.boolean().optional(),
+  renderChanges: z.boolean().optional(),
+});
+
+export const xlsxOptions = z.strictObject({
+  ...conversionStyle,
+  sheet: z.int().min(1).max(50).optional(),
+  renderMode: z.enum(['sheet', 'print']).optional(),
+  range: z.string().max(40).optional(),
+  showGridLines: z.boolean().optional(),
+  paperSize: z.enum(['saved', 'A3', 'A4', 'A5', 'Letter', 'Legal', 'Tabloid', 'B5']).optional(),
+});
+
+export const pptxOptions = z.strictObject(conversionStyle);
+
+export const websiteOptions = z.strictObject({
+  scale: z.number().min(0.5).max(4).optional(),
+  format: conversionStyle.format,
+  quality: conversionStyle.quality,
+  mode: z.enum(['viewport', 'fullPage', 'element', 'clip']).optional(),
+  width: z.int().min(240).max(3840).optional(),
+  height: z.int().min(240).max(2160).optional(),
+  selector: z.string().max(200).optional(),
+  clipX: z.int().min(0).max(30000).optional(),
+  clipY: z.int().min(0).max(30000).optional(),
+  clipWidth: z.int().min(1).max(3840).optional(),
+  clipHeight: z.int().min(1).max(16000).optional(),
+  javascriptEnabled: z.boolean().optional(),
+  blockTrackers: z.boolean().optional(),
+  autoScroll: z.boolean().optional(),
+  freezeAnimations: z.boolean().optional(),
+  omitBackground: z.boolean().optional(),
+  colorScheme: z.enum(['light', 'dark']).optional(),
+  reducedMotion: z.boolean().optional(),
+  waitUntil: z.enum(['load', 'domcontentloaded', 'networkidle2']).optional(),
+  waitMs: z.int().min(0).max(3000).optional(),
+});
+
+export function validSheet({ page = 1, renderMode = 'sheet', range }: z.output<typeof xlsxOptions>) {
+  if (renderMode === 'sheet' && page !== 1) return false;
+  if (!range) return true;
+  const match = /^\$?([A-Z]{1,3})\$?([1-9]\d{0,6}):\$?([A-Z]{1,3})\$?([1-9]\d{0,6})$/.exec(range);
+  if (!match) return false;
+  const column = (s: string) => [...s].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0);
+  const left = column(match[1]!), right = column(match[3]!);
+  const top = Number(match[2]), bottom = Number(match[4]);
+  return right >= left && right <= 16384 && right - left < 100 &&
+    bottom >= top && bottom <= 1048576 && bottom - top < 1000;
+}
+
+export function validCapture(options: z.output<typeof websiteOptions>) {
+  const { mode, selector = '', scale = 1.5, width = 1440, height = 900, clipWidth = 800, clipHeight = 600 } = options;
+  const fits = (w: number, h: number) => Math.ceil(w * scale) * Math.ceil(h * scale) <= 16000000;
+  return (mode === 'element' ? Boolean(selector.trim()) : selector === '') &&
+    fits(width, height) && (mode !== 'clip' || fits(clipWidth, clipHeight));
+}
+
 export const conversion = z.discriminatedUnion('engine', [
   z.strictObject({
     engine: z.literal('docx'),
     input: pathInput,
-    options: z.strictObject({
-      ...conversionStyle,
-      fitSinglePage: z.boolean().optional(),
-      honorWordPageBreaks: z.boolean().optional(),
-      renderHeaders: z.boolean().optional(),
-      renderFooters: z.boolean().optional(),
-      renderFootnotes: z.boolean().optional(),
-      renderEndnotes: z.boolean().optional(),
-      repairBrokenRelationships: z.boolean().optional(),
-      unwrapSdt: z.boolean().optional(),
-      collapseMcAlternate: z.boolean().optional(),
-      ignoreImageWrap: z.boolean().optional(),
-      ignoreTableWrap: z.boolean().optional(),
-      applyWordChrome: z.boolean().optional(),
-      normalizeTheme: z.boolean().optional(),
-      renderChanges: z.boolean().optional(),
-    }).optional(),
+    options: docxOptions.optional(),
   }),
   z.strictObject({
     engine: z.literal('xlsx'),
     input: pathInput,
-    options: z.strictObject({
-      ...conversionStyle,
-      sheet: z.int().min(1).max(50).optional(),
-      renderMode: z.enum(['sheet', 'print']).optional(),
-      range: z.string().max(40).optional(),
-      showGridLines: z.boolean().optional(),
-      paperSize: z.enum(['saved', 'A3', 'A4', 'A5', 'Letter', 'Legal', 'Tabloid', 'B5']).optional(),
-    }).optional(),
+    options: xlsxOptions.refine(validSheet).optional(),
   }),
   z.strictObject({
     engine: z.literal('pptx'),
     input: pathInput,
-    options: z.strictObject(conversionStyle).optional(),
+    options: pptxOptions.optional(),
   }),
   z.strictObject({
     engine: z.literal('website'),
     url: httpUrl,
-    options: z.strictObject({
-      scale: conversionStyle.scale,
-      format: conversionStyle.format,
-      quality: conversionStyle.quality,
-      mode: z.enum(['viewport', 'fullPage', 'element', 'clip']).optional(),
-      width: z.int().min(240).max(3840).optional(),
-      height: z.int().min(240).max(2160).optional(),
-      selector: z.string().max(200).optional(),
-      clipX: z.int().min(0).max(30000).optional(),
-      clipY: z.int().min(0).max(30000).optional(),
-      clipWidth: z.int().min(1).max(3840).optional(),
-      clipHeight: z.int().min(1).max(16000).optional(),
-      javascriptEnabled: z.boolean().optional(),
-      blockTrackers: z.boolean().optional(),
-      autoScroll: z.boolean().optional(),
-      freezeAnimations: z.boolean().optional(),
-      omitBackground: z.boolean().optional(),
-      colorScheme: z.enum(['light', 'dark']).optional(),
-      reducedMotion: z.boolean().optional(),
-      waitUntil: z.enum(['load', 'domcontentloaded', 'networkidle2']).optional(),
-      waitMs: z.int().min(0).max(3000).optional(),
-    }).refine(({ mode, selector }) => mode !== 'element' || Boolean(selector?.trim()),
-      'Element mode requires a selector.').optional(),
+    options: websiteOptions.refine(validCapture).optional(),
   }),
 ]);

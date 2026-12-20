@@ -43,17 +43,17 @@ export function registerProject(register: Register) {
     });
 
   register('quote_credits',
-    'Request an expiring Imazeo processing quote without running the operation or spending processing credits. Set remote for a transform using a public source URL.',
+    'Request an expiring Imazeo processing quote without running the operation or spending processing credits. Use remote for image.transform or image.to-pdf with a public image URL.',
     z.strictObject({
       kind: z.enum(quoteKinds),
-      units: z.int().min(1).max(100).describe('Measurable units for the operation. Common cases use one unit.'),
+      units: z.int().min(1).max(10).describe('Use one unit, or the page count for pdf.render.'),
       remote: z.boolean().optional(),
     }), 'create',
     async ({ kind, units, remote }, { api }) => {
-      if ((remote && kind !== 'image.transform') || (kind === 'pdf.render' ? units > 10 : units !== 1)) {
-        throw new ToolError('INVALID_INPUT', 'Quote one unit per operation or up to 10 for PDF rendering. Only URL image transforms use the remote flag.');
+      if ((remote && kind !== 'image.transform' && kind !== 'image.to-pdf') || (kind === 'pdf.render' ? units > 10 : units !== 1)) {
+        throw new ToolError('INVALID_INPUT', 'Quote one unit per operation or up to 10 for PDF rendering. Use remote for image transforms or image-to-PDF with a URL.');
       }
-      return { quote: await (await api.project()).credits.quote({ kind, units, remote }) };
+      return { quote: await api.postJson('credits/quote', { kind, units, remote }) };
     });
 
   register('get_operation',
@@ -67,10 +67,9 @@ export function registerProject(register: Register) {
       ]),
     }), 'read',
     async ({ lookup }, { api }) => {
-      const { operations } = await api.project();
       const operation = lookup.by === 'id'
-        ? await operations.get(lookup.id)
-        : await operations.lookup({ kind: lookup.kind, key: lookup.idempotencyKey });
+        ? await (await api.project()).operations.get(lookup.id)
+        : await api.postJson('operations/lookup', { kind: lookup.kind, key: lookup.idempotencyKey });
       return { operation };
     });
 

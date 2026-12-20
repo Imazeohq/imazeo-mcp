@@ -10,7 +10,7 @@ const extensions: Record<string, readonly string[]> = {
   'image/png': ['.png'], 'image/jpeg': ['.jpg', '.jpeg'], 'image/webp': ['.webp'],
   'image/gif': ['.gif'], 'image/avif': ['.avif'],
   'image/svg+xml': ['.svg'], 'application/pdf': ['.pdf'],
-  'text/csv': ['.csv'],
+  'text/csv': ['.csv'], 'text/plain': ['.txt'],
 };
 
 export const imageTypes: Record<string, string> = {
@@ -62,6 +62,8 @@ async function checkRoot(root: string | undefined, variable: string) {
 }
 
 interface FileResult {
+  start?: number;
+  end?: number;
   name: string;
   bytes: number;
   contentType: string;
@@ -72,6 +74,9 @@ interface FileResult {
 
 type OutputBytes = Pick<BinaryResult, 'data' | 'contentType' | 'width' | 'height'> & {
   pageNumber?: number;
+  filename?: string;
+  start?: number;
+  end?: number;
 };
 
 export class LocalFiles {
@@ -84,10 +89,10 @@ export class LocalFiles {
     );
   }
 
-  async readMany(paths: string[], types: Record<string, string>, signal: AbortSignal) {
+  async readMany(paths: string[], types: Record<string, string> | Record<string, string>[], signal: AbortSignal) {
     const outputs: Array<Extract<UploadSource, { data: Uint8Array }>> = [];
     let remaining = MAX_UPLOAD_BYTES;
-    for (const relative of paths) {
+    for (const [index, relative] of paths.entries()) {
       signal.throwIfAborted();
       const parts = relative.split('/');
       if (parts.length > 12 || !parts.every(portableName)) {
@@ -95,7 +100,8 @@ export class LocalFiles {
       }
       const filename = parts.at(-1)!;
       const extension = path.extname(filename).toLowerCase();
-      const contentType = Object.hasOwn(types, extension) ? types[extension] : undefined;
+      const allowed = Array.isArray(types) ? types[index] : types;
+      const contentType = allowed && Object.hasOwn(allowed, extension) ? allowed[extension] : undefined;
       if (!contentType) fileError('INVALID_FILE_TYPE', 'The input file extension is unsupported for this operation.');
 
       try {
@@ -167,15 +173,16 @@ export class LocalFiles {
   }
 
   async save(name: string, outputs: OutputBytes[], signal: AbortSignal, numbered = outputs.length > 1) {
-    if (outputs.length < 1 || outputs.length > 10) {
+    if (outputs.length < 1 || outputs.length > 100) {
       fileError('INVALID_RESULT', 'Imazeo returned an unexpected number of files.');
     }
     const parsed = path.parse(name);
-    const names = numbered
+    const named = outputs.every((file) => file.filename !== undefined);
+    const names = named ? outputs.map((file) => file.filename!) : numbered
       ? outputs.map(({ pageNumber }) => parsed.name + '-p' + pageNumber + parsed.ext)
       : [name];
     if (new Set(names).size !== names.length ||
-        (numbered && outputs.some(({ pageNumber }) => !Number.isSafeInteger(pageNumber) || pageNumber! < 1))) {
+        (numbered && !named && outputs.some(({ pageNumber }) => !Number.isSafeInteger(pageNumber) || pageNumber! < 1))) {
       fileError('INVALID_RESULT', 'Imazeo returned invalid page numbers.');
     }
 
@@ -208,11 +215,11 @@ export class LocalFiles {
         results.push({
           name: filename, bytes: file.data.byteLength,
           contentType: file.contentType.split(';')[0]!,
-          pageNumber: file.pageNumber, width: file.width, height: file.height,
+          pageNumber: file.pageNumber, start: file.start, end: file.end, width: file.width, height: file.height,
         });
       } catch (error) {
         if (results.length) {
-          return { files: results, complete: false, error: 'Remaining pages were not written. Recover the result and use a new output filename.' };
+          return { files: results, complete: false, error: 'Remaining files were not written. Check result availability before retrying with a new filename.' };
         }
         signal.throwIfAborted();
         if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
@@ -245,10 +252,10 @@ export function pdfPages(pages: PdfRenderPage[]): OutputBytes[] {
   if (!Array.isArray(pages) || pages.length < 1 || pages.length > 10) {
     fileError('INVALID_RESULT', 'Imazeo returned an unexpected PDF render result.');
   }
-  return pages.map(({ data, ...metadata }) => {
+  return pages.map(({ data, pageNumber, contentType, width, height }) => {
     if (typeof data !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(data) || data.length % 4 !== 0) {
       fileError('INVALID_RESULT', 'Imazeo returned invalid encoded page data.');
     }
-    return { ...metadata, data: Buffer.from(data, 'base64') };
+    return { pageNumber, contentType, width, height, data: Buffer.from(data, 'base64') };
   });
 }

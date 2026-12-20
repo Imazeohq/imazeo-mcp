@@ -1,0 +1,960 @@
+{
+  "quotes": [
+    "code.barcode",
+    "code.qr",
+    "docx.render",
+    "docx.to-pdf",
+    "html.capture",
+    "image.to-pdf",
+    "image.transform",
+    "pdf.compress",
+    "pdf.crop",
+    "pdf.extract",
+    "pdf.flatten",
+    "pdf.form-fields",
+    "pdf.html-to-pdf",
+    "pdf.images",
+    "pdf.info",
+    "pdf.merge",
+    "pdf.metadata",
+    "pdf.ocr",
+    "pdf.organize",
+    "pdf.page-numbers",
+    "pdf.pdfa",
+    "pdf.protect",
+    "pdf.redact",
+    "pdf.render",
+    "pdf.repair",
+    "pdf.resize",
+    "pdf.split",
+    "pdf.text",
+    "pdf.unlock",
+    "pdf.watermark",
+    "pdf.website-to-pdf",
+    "pptx.render",
+    "pptx.to-pdf",
+    "website.capture",
+    "xlsx.render",
+    "xlsx.to-pdf"
+  ],
+  "lookup": [
+    "code.barcode",
+    "code.qr",
+    "docx.render",
+    "docx.to-pdf",
+    "html.capture",
+    "image.to-pdf",
+    "image.transform",
+    "pdf.compress",
+    "pdf.crop",
+    "pdf.extract",
+    "pdf.flatten",
+    "pdf.form-fields",
+    "pdf.html-to-pdf",
+    "pdf.images",
+    "pdf.info",
+    "pdf.merge",
+    "pdf.metadata",
+    "pdf.ocr",
+    "pdf.organize",
+    "pdf.page-numbers",
+    "pdf.pdfa",
+    "pdf.protect",
+    "pdf.redact",
+    "pdf.render",
+    "pdf.repair",
+    "pdf.resize",
+    "pdf.split",
+    "pdf.text",
+    "pdf.unlock",
+    "pdf.watermark",
+    "pdf.website-to-pdf",
+    "pptx.render",
+    "pptx.to-pdf",
+    "remote.fetch",
+    "website.capture",
+    "xlsx.render",
+    "xlsx.to-pdf"
+  ],
+  "routes": {
+    "DELETE /v1/projects/{projectId}/images/{id}": {},
+    "DELETE /v1/projects/{projectId}/tools/artifacts/{id}": {},
+    "DELETE /v1/projects/{projectId}/transforms/{id}": {},
+    "GET /v1/api-key/context": {},
+    "GET /v1/projects/{projectId}/conversions": {
+      "query": [
+        "engine"
+      ]
+    },
+    "GET /v1/projects/{projectId}/conversions/capabilities": {},
+    "GET /v1/projects/{projectId}/conversions/lookup": {
+      "query": [
+        "key"
+      ]
+    },
+    "GET /v1/projects/{projectId}/conversions/{id}": {},
+    "GET /v1/projects/{projectId}/conversions/{id}/download": {},
+    "GET /v1/projects/{projectId}/dynamic-codes": {
+      "query": [
+        "limit",
+        "page",
+        "projectId",
+        "search",
+        "status",
+        "userId"
+      ]
+    },
+    "GET /v1/projects/{projectId}/dynamic-codes/capabilities": {},
+    "GET /v1/projects/{projectId}/dynamic-codes/{id}": {},
+    "GET /v1/projects/{projectId}/dynamic-codes/{id}/analytics": {
+      "query": [
+        "bot",
+        "browser",
+        "country",
+        "days",
+        "device"
+      ]
+    },
+    "GET /v1/projects/{projectId}/dynamic-codes/{id}/analytics/export": {
+      "query": [
+        "bot",
+        "browser",
+        "country",
+        "days",
+        "device"
+      ]
+    },
+    "GET /v1/projects/{projectId}/images": {
+      "query": [
+        "limit",
+        "page",
+        "q"
+      ]
+    },
+    "GET /v1/projects/{projectId}/images/{id}": {},
+    "GET /v1/projects/{projectId}/images/{id}/content": {},
+    "GET /v1/projects/{projectId}/operations/{id}": {},
+    "GET /v1/projects/{projectId}/operations/{id}/result": {},
+    "GET /v1/projects/{projectId}/outputs": {
+      "query": [
+        "limit",
+        "page",
+        "q",
+        "scope",
+        "type"
+      ]
+    },
+    "GET /v1/projects/{projectId}/outputs/summary": {
+      "query": [
+        "scope"
+      ]
+    },
+    "GET /v1/projects/{projectId}/tools/artifacts": {
+      "query": [
+        "kind",
+        "limit",
+        "page",
+        "q"
+      ]
+    },
+    "GET /v1/projects/{projectId}/tools/artifacts/{id}": {},
+    "GET /v1/projects/{projectId}/tools/artifacts/{id}/content": {},
+    "GET /v1/projects/{projectId}/transforms": {
+      "query": [
+        "limit",
+        "page"
+      ]
+    },
+    "GET /v1/projects/{projectId}/transforms/{id}": {},
+    "GET /v1/projects/{projectId}/transforms/{id}/content": {},
+    "PATCH /v1/projects/{projectId}/dynamic-codes/{id}": {
+      "type": "application/json",
+      "body": [
+        "analyticsEnabled",
+        "destination",
+        "expectedRevision",
+        "name",
+        "qrOptions",
+        "status"
+      ],
+      "required": [
+        "expectedRevision"
+      ],
+      "headers": [
+        "Idempotency-Key",
+        "idempotency-key"
+      ]
+    },
+    "POST /v1/projects/{projectId}/conversions/docx": {
+      "type": "multipart/form-data",
+      "body": [
+        "file"
+      ],
+      "required": [
+        "file"
+      ],
+      "query": [
+        "applyWordChrome",
+        "collapseMcAlternate",
+        "fitSinglePage",
+        "format",
+        "honorWordPageBreaks",
+        "ignoreImageWrap",
+        "ignoreTableWrap",
+        "normalizeTheme",
+        "page",
+        "quality",
+        "renderChanges",
+        "renderEndnotes",
+        "renderFooters",
+        "renderFootnotes",
+        "renderHeaders",
+        "repairBrokenRelationships",
+        "scale",
+        "unwrapSdt"
+      ],
+      "headers": [
+        "Idempotency-Key",
+        "X-Quote-ID"
+      ]
+    },
+    "POST /v1/projects/{projectId}/conversions/pptx": {
+      "type": "multipart/form-data",
+      "body": [
+        "file"
+      ],
+      "required": [
+        "file"
+      ],
+      "query": [
+        "engine",
+        "format",
+        "page",
+        "quality",
+        "scale"
+      ],
+      "headers": [
+        "Idempotency-Key",
+        "X-Quote-ID"
+      ]
+    },
+    "POST /v1/projects/{projectId}/conversions/website": {
+      "type": "application/json",
+      "body": [
+        "url"
+      ],
+      "required": [
+        "url"
+      ],
+      "query": [
+        "autoScroll",
+        "blockTrackers",
+        "clipHeight",
+        "clipWidth",
+        "clipX",
+        "clipY",
+        "colorScheme",
+        "engine",
+        "format",
+        "freezeAnimations",
+        "height",
+        "javascriptEnabled",
+        "mode",
+        "omitBackground",
+        "page",
+        "quality",
+        "reducedMotion",
+        "scale",
+        "selector",
+        "waitMs",
+        "waitUntil",
+        "width"
+      ],
+      "headers": [
+        "Idempotency-Key",
+        "X-Quote-ID"
+      ]
+    },
+    "POST /v1/projects/{projectId}/conversions/xlsx": {
+      "type": "multipart/form-data",
+      "body": [
+        "file"
+      ],
+      "required": [
+        "file"
+      ],
+      "query": [
+        "engine",
+        "format",
+        "page",
+        "paperSize",
+        "quality",
+        "range",
+        "renderMode",
+        "scale",
+        "sheet",
+        "showGridLines"
+      ],
+      "headers": [
+        "Idempotency-Key",
+        "X-Quote-ID"
+      ]
+    },
+    "POST /v1/projects/{projectId}/conversions/{id}/cancel": {},
+    "POST /v1/projects/{projectId}/conversions/{id}/save": {},
+    "POST /v1/projects/{projectId}/credits/quote": {
+      "type": "application/json",
+      "body": [
+        "kind",
+        "remote",
+        "units"
+      ],
+      "required": [
+        "kind",
+        "units"
+      ]
+    },
+    "POST /v1/projects/{projectId}/dynamic-codes": {
+      "type": "application/json",
+      "body": [
+        "analyticsEnabled",
+        "destination",
+        "name"
+      ],
+      "required": [
+        "destination",
+        "name"
+      ],
+      "headers": [
+        "Idempotency-Key",
+        "idempotency-key"
+      ]
+    },
+    "POST /v1/projects/{projectId}/images": {
+      "type": "multipart/form-data",
+      "body": [
+        "file"
+      ],
+      "required": [
+        "file"
+      ],
+      "headers": [
+        "X-Upload-Length"
+      ]
+    },
+    "POST /v1/projects/{projectId}/operations/lookup": {
+      "type": "application/json",
+      "body": [
+        "key",
+        "kind"
+      ],
+      "required": [
+        "key",
+        "kind"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/artifacts": {
+      "type": "multipart/form-data",
+      "body": [
+        "contentType",
+        "displayName",
+        "file",
+        "kind",
+        "password",
+        "requestSnapshot",
+        "sourceImageId"
+      ],
+      "required": [
+        "contentType",
+        "displayName",
+        "file",
+        "kind"
+      ],
+      "kinds": [
+        "barcode",
+        "html_capture",
+        "image_transform",
+        "pdf_compress",
+        "pdf_crop",
+        "pdf_docx",
+        "pdf_extract",
+        "pdf_flatten",
+        "pdf_form_fields",
+        "pdf_html",
+        "pdf_image",
+        "pdf_images",
+        "pdf_merge",
+        "pdf_metadata",
+        "pdf_ocr",
+        "pdf_organize",
+        "pdf_page_numbers",
+        "pdf_pdfa",
+        "pdf_pptx",
+        "pdf_protect",
+        "pdf_redact",
+        "pdf_render",
+        "pdf_repair",
+        "pdf_resize",
+        "pdf_split",
+        "pdf_text",
+        "pdf_unlock",
+        "pdf_watermark",
+        "pdf_website",
+        "pdf_xlsx",
+        "qr"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/barcode": {
+      "type": "application/json",
+      "body": [
+        "background",
+        "content",
+        "design",
+        "foreground",
+        "format",
+        "height",
+        "includeText",
+        "scale",
+        "transparent",
+        "type"
+      ],
+      "required": [
+        "content",
+        "type"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/html/capture": {
+      "type": "application/json",
+      "body": [
+        "clipHeight",
+        "clipWidth",
+        "clipX",
+        "clipY",
+        "colorScheme",
+        "css",
+        "format",
+        "freezeAnimations",
+        "height",
+        "html",
+        "mode",
+        "omitBackground",
+        "quality",
+        "reducedMotion",
+        "scale",
+        "selector",
+        "width"
+      ],
+      "required": [
+        "html"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/compress": {
+      "type": "multipart/form-data",
+      "body": [
+        "file"
+      ],
+      "required": [
+        "file"
+      ],
+      "query": [
+        "level"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/crop": {
+      "type": "multipart/form-data",
+      "body": [
+        "file"
+      ],
+      "required": [
+        "file"
+      ],
+      "query": [
+        "cropBox",
+        "preview",
+        "ranges"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/crop/source": {
+      "type": "multipart/form-data",
+      "body": [
+        "file"
+      ],
+      "required": [
+        "file"
+      ],
+      "query": [
+        "page"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/docx-to-pdf": {
+      "type": "multipart/form-data",
+      "body": [
+        "file",
+        "pdf"
+      ],
+      "required": [
+        "file"
+      ],
+      "query": [
+        "applyWordChrome",
+        "collapseMcAlternate",
+        "fitSinglePage",
+        "honorWordPageBreaks",
+        "ignoreImageWrap",
+        "ignoreTableWrap",
+        "normalizeTheme",
+        "page",
+        "renderChanges",
+        "renderEndnotes",
+        "renderFooters",
+        "renderFootnotes",
+        "renderHeaders",
+        "repairBrokenRelationships",
+        "scale",
+        "unwrapSdt"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/extract": {
+      "type": "multipart/form-data",
+      "body": [
+        "file"
+      ],
+      "required": [
+        "file"
+      ],
+      "query": [
+        "pages",
+        "rangeEnd",
+        "rangeStart"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/flatten": {
+      "type": "multipart/form-data",
+      "body": [
+        "file"
+      ],
+      "required": [
+        "file"
+      ],
+      "query": [
+        "preview",
+        "target"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/form-fields": {
+      "type": "multipart/form-data",
+      "body": [
+        "file",
+        "values"
+      ],
+      "required": [
+        "file",
+        "values"
+      ],
+      "query": [
+        "preview"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/form-fields/source": {
+      "type": "multipart/form-data",
+      "body": [
+        "file"
+      ],
+      "required": [
+        "file"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/html-to-pdf": {
+      "type": "application/json",
+      "body": [
+        "capture",
+        "css",
+        "cssMedia",
+        "html",
+        "marginBottom",
+        "marginLeft",
+        "marginRight",
+        "marginTop",
+        "orientation",
+        "paperSize",
+        "password",
+        "preview",
+        "printBackground",
+        "scale"
+      ],
+      "required": [
+        "html"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/images": {
+      "type": "multipart/form-data",
+      "body": [
+        "file"
+      ],
+      "required": [
+        "file"
+      ],
+      "query": [
+        "ranges"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/info": {
+      "type": "multipart/form-data",
+      "body": [
+        "file"
+      ],
+      "required": [
+        "file"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/merge": {
+      "type": "multipart/form-data",
+      "body": [
+        "file"
+      ],
+      "required": [
+        "file"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/metadata": {
+      "type": "multipart/form-data",
+      "body": [
+        "author",
+        "file",
+        "keywords",
+        "subject",
+        "title"
+      ],
+      "required": [
+        "file"
+      ],
+      "query": [
+        "preview"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/metadata/source": {
+      "type": "multipart/form-data",
+      "body": [
+        "file"
+      ],
+      "required": [
+        "file"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/ocr": {
+      "type": "multipart/form-data",
+      "body": [
+        "file"
+      ],
+      "required": [
+        "file"
+      ],
+      "query": [
+        "language",
+        "preview",
+        "ranges",
+        "recognitionQuality"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/organize": {
+      "type": "multipart/form-data",
+      "body": [
+        "file"
+      ],
+      "required": [
+        "file"
+      ],
+      "query": [
+        "layout"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/organize/thumbnails": {
+      "type": "multipart/form-data",
+      "body": [
+        "file"
+      ],
+      "required": [
+        "file"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/page-numbers": {
+      "type": "multipart/form-data",
+      "body": [
+        "file"
+      ],
+      "required": [
+        "file"
+      ],
+      "query": [
+        "color",
+        "font",
+        "fontSize",
+        "numberFormat",
+        "position",
+        "preview",
+        "ranges",
+        "startNumber"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/pdfa": {
+      "type": "multipart/form-data",
+      "body": [
+        "file"
+      ],
+      "required": [
+        "file"
+      ],
+      "query": [
+        "part",
+        "preview"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/pptx-to-pdf": {
+      "type": "multipart/form-data",
+      "body": [
+        "file",
+        "pdf"
+      ],
+      "required": [
+        "file"
+      ],
+      "query": [
+        "engine",
+        "page",
+        "scale"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/protect": {
+      "type": "multipart/form-data",
+      "body": [
+        "file",
+        "password"
+      ],
+      "required": [
+        "file",
+        "password"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/redact": {
+      "type": "multipart/form-data",
+      "body": [
+        "boxes",
+        "file"
+      ],
+      "required": [
+        "boxes",
+        "file"
+      ],
+      "query": [
+        "preview"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/redact/source": {
+      "type": "multipart/form-data",
+      "body": [
+        "file"
+      ],
+      "required": [
+        "file"
+      ],
+      "query": [
+        "page"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/render": {
+      "type": "multipart/form-data",
+      "body": [
+        "file"
+      ],
+      "required": [
+        "file"
+      ],
+      "query": [
+        "all",
+        "format",
+        "pages",
+        "quality",
+        "rangeEnd",
+        "rangeStart",
+        "scale"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/repair": {
+      "type": "multipart/form-data",
+      "body": [
+        "file"
+      ],
+      "required": [
+        "file"
+      ],
+      "query": [
+        "preview"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/resize": {
+      "type": "multipart/form-data",
+      "body": [
+        "file"
+      ],
+      "required": [
+        "file"
+      ],
+      "query": [
+        "heightMm",
+        "orientation",
+        "pageSize",
+        "preview",
+        "ranges",
+        "scaling",
+        "widthMm"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/split": {
+      "type": "multipart/form-data",
+      "body": [
+        "file"
+      ],
+      "required": [
+        "file"
+      ],
+      "query": [
+        "ranges",
+        "splitMode"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/text": {
+      "type": "multipart/form-data",
+      "body": [
+        "file"
+      ],
+      "required": [
+        "file"
+      ],
+      "query": [
+        "ranges"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/unlock": {
+      "type": "multipart/form-data",
+      "body": [
+        "file",
+        "password"
+      ],
+      "required": [
+        "file",
+        "password"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/watermark": {
+      "type": "multipart/form-data",
+      "body": [
+        "file",
+        "image",
+        "text"
+      ],
+      "required": [
+        "file"
+      ],
+      "query": [
+        "color",
+        "font",
+        "fontSize",
+        "opacity",
+        "position",
+        "preview",
+        "ranges",
+        "rotation",
+        "size",
+        "type"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/website-to-pdf": {
+      "type": "application/json",
+      "body": [
+        "capture",
+        "colorScheme",
+        "cssMedia",
+        "device",
+        "javascriptEnabled",
+        "marginBottom",
+        "marginLeft",
+        "marginRight",
+        "marginTop",
+        "orientation",
+        "paperSize",
+        "password",
+        "preview",
+        "printBackground",
+        "scale",
+        "url"
+      ],
+      "required": [
+        "url"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/pdf/xlsx-to-pdf": {
+      "type": "multipart/form-data",
+      "body": [
+        "file",
+        "pdf"
+      ],
+      "required": [
+        "file"
+      ],
+      "query": [
+        "engine",
+        "page",
+        "paperSize",
+        "range",
+        "renderMode",
+        "scale",
+        "sheet",
+        "showGridLines"
+      ]
+    },
+    "POST /v1/projects/{projectId}/tools/qr": {
+      "type": "application/json",
+      "body": [
+        "background",
+        "content",
+        "design",
+        "errorCorrection",
+        "foreground",
+        "format",
+        "margin",
+        "size",
+        "transparent"
+      ],
+      "required": [
+        "content"
+      ]
+    },
+    "POST /v1/projects/{projectId}/transforms": {
+      "type": "application/json",
+      "body": [
+        "imageId",
+        "maxOutputBytes",
+        "mode",
+        "transform",
+        "url"
+      ]
+    },
+    "POST /v1/projects/{projectId}/transforms/pdf": {
+      "type": "application/json",
+      "body": [
+        "imageId",
+        "marginBottom",
+        "marginLeft",
+        "marginRight",
+        "marginTop",
+        "maxOutputBytes",
+        "orientation",
+        "paperSize",
+        "password",
+        "preview",
+        "transform",
+        "url"
+      ]
+    }
+  }
+}
