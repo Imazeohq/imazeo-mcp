@@ -4,6 +4,14 @@ The executable starts the official MCP TypeScript SDK's stdio server. Its factor
 
 An adapter around the official `@imazeo/sdk` resolves the current project through `GET /v1/api-key/context`. The adapter pins the production origin, rejects redirects, bounds response reads, honors cancellation and captures request IDs, operation IDs and rate limit advice. Each MCP call can make a project-context request if the project ID has yet to be resolved, followed by the requested API action. A failed resolution can be attempted again on the next user call.
 
+## Document processing
+
+The document, quote, operation lookup and artifact adapters use the same project scope and bounded transport as SDK requests. The server constructs endpoint paths from validated tool choices. It sends files and private PDF fields in multipart bodies, and HTML, CSS and website input in JSON. Generated Office PDFs separate source query settings from a multipart `pdf` layout field. Every upload contains one file part per source. Image watermarks use a separate `image` part.
+
+The server reads named PDF passwords at startup from `IMAZEO_PDF_PASSWORD_<NAME>` variables. Each call resolves its own `passwordRef` before reading files. The server sends only the selected password in the API body. Tool discovery exposes the naming rule without listing configured names. Missing named secrets never select the default.
+
+The output layer decodes previews, parts, thumbnails and extracted images into files. It assigns sequence numbers to parts and embedded images, preserving their source pages separately. Input and output paths are never selected by response data. Metadata and form inspection return structured content to the client. See [document workflows](documents.md).
+
 ## Conversion and processing contract
 
 MCP submits conversions through `POST /v1/projects/{projectId}/conversions/{engine}`, where the engine is `docx`, `xlsx`, `pptx` or `website`. It lists recent jobs with `GET /v1/projects/{projectId}/conversions` and uses caller-directed status checks. Feature availability depends on project entitlements. See the [conversion guide](https://imazeo.com/docs/conversions/) for the API workflow.

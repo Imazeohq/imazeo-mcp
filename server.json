@@ -29,6 +29,11 @@
           "description": "Optional absolute directory containing local files you allow the server to upload."
         },
         {
+          "name": "IMAZEO_PDF_PASSWORD",
+          "description": "Optional default PDF password. For named secrets, configure IMAZEO_PDF_PASSWORD_ followed by the uppercase name in the private client environment.",
+          "isSecret": true
+        },
+        {
           "name": "IMAZEO_OUTPUT_DIR",
           "description": "Optional absolute directory where the server may write new media files."
         }

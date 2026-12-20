@@ -11,7 +11,7 @@ test('lists tool schemas and validates unknown and missing input without contact
   const h = await harness(t, () => assert.fail('Unexpected API call'));
   const { tools } = await h.client.listTools();
   const toolsByName = new Map(tools.map((tool) => [tool.name, tool]));
-  assert.equal(toolsByName.size, 31);
+  assert.equal(toolsByName.size, 40);
   for (const tool of tools) {
     assert.match(tool.name, /^imazeo_[a-z_]+$/);
     assert.equal(tool.inputSchema.type, 'object');
@@ -213,7 +213,7 @@ test('uploads inputs in multipart order and writes selected PDF pages without ba
     assert.equal(r.url.pathname, prefix + '/tools/pdf/render');
     assert.equal(r.url.searchParams.get('pages'), '3,1');
     return json({ pages: [3, 1].map((pageNumber) => ({
-      pageNumber, width: 10, height: 20, contentType: 'image/png',
+      pageNumber, width: 10, height: 20, contentType: 'image/png', filename: 'server-supplied.png',
       data: Buffer.from('page ' + pageNumber).toString('base64'),
     })) });
   });

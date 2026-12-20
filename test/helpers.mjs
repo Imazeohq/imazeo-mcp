@@ -38,10 +38,10 @@ export async function fileRoots(t) {
   return { directory, input, output, env, files: await LocalFiles.fromEnv(env) };
 }
 
-export async function harness(t, route) {
+export async function harness(t, route, pdfPassword, pdfPasswords) {
   const files = await fileRoots(t);
   const requests = [];
-  const server = createServer({ key, files: files.files, fetch: async (url, init) => {
+  const server = createServer({ key, pdfPassword, pdfPasswords, files: files.files, fetch: async (url, init) => {
     const request = { url: new URL(url), ...init, headers: new Headers(init.headers) };
     requests.push(request);
     assert.equal(request.url.origin, 'https://api.imazeo.com');

@@ -1,7 +1,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { Imazeo } from '@imazeo/sdk';
+import { Imazeo, ImazeoError } from '@imazeo/sdk';
 import type { ConversionRequestOptions, DocxOptions, UploadSource } from '@imazeo/sdk';
 import { ToolError } from './errors.js';
+import { pdfPasswordResolver } from './passwords.js';
 
 const API_ORIGIN = 'https://api.imazeo.com';
 const MAX_RESPONSE_BYTES = 64 * 1024 * 1024;
@@ -18,7 +19,10 @@ export interface RequestScope {
   status?: number;
 }
 
-export function createApi(apiKey: string, fetcher: typeof fetch = globalThis.fetch) {
+export function createApi(
+  apiKey: string, fetcher: typeof fetch = globalThis.fetch,
+  pdfPassword?: string, pdfPasswords?: ReadonlyMap<string, string>,
+) {
   const scopes = new AsyncLocalStorage<RequestScope>();
   const secretForms = new Set([apiKey, encodeURIComponent(apiKey)]);
   let projectId: string | undefined;
@@ -43,7 +47,7 @@ export function createApi(apiKey: string, fetcher: typeof fetch = globalThis.fet
     signal.throwIfAborted();
     const method = init?.method ?? 'GET';
     const mutation = method === 'PATCH' || method === 'DELETE' ||
-      (method === 'POST' && !/\/(?:quote|lookup)$/.test(url.pathname));
+      (method === 'POST' && !/\/(?:quote|lookup|source|organize\/thumbnails)$/.test(url.pathname));
 
     if (scope && mutation) {
       scope.mutationSent = true;
@@ -115,7 +119,50 @@ export function createApi(apiKey: string, fetcher: typeof fetch = globalThis.fet
     return new Imazeo({ ...options, projectId: id, fetch });
   }
 
+  // Only server-defined endpoints can reach this adapter. Reuse the SDK transport's
+  // origin guard, request scope, response cap and cancellation policy.
+  async function post(path: string, body: FormData | object, query: object = {},
+    processing?: { quoteId: string; idempotencyKey: string }, uploadLength?: number) {
+    const id = projectId ?? (await context()).projectId;
+    const url = new URL('/v1/projects/' + id + '/' + path, API_ORIGIN);
+    for (const [key, value] of Object.entries(query)) {
+      if (value !== undefined) url.searchParams.set(key, String(value));
+    }
+    const headers = new Headers({ 'X-API-Key': apiKey, 'User-Agent': 'Imazeo-MCP' });
+    if (processing) {
+      headers.set('X-Quote-ID', processing.quoteId);
+      headers.set('Idempotency-Key', processing.idempotencyKey);
+    }
+    if (uploadLength !== undefined) headers.set('X-Upload-Length', String(uploadLength));
+    if (!(body instanceof FormData)) headers.set('Content-Type', 'application/json');
+    const response = await boundedFetch(url, {
+      method: 'POST', headers, body: body instanceof FormData ? body : JSON.stringify(body),
+    });
+    if (!response.ok) {
+      const failure = await response.json().catch(() => null);
+      throw new ImazeoError({ status: response.status, message: 'Imazeo request failed',
+        code: typeof failure?.error?.code === 'string' ? failure.error.code : undefined });
+    }
+    const contentType = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
+    if (contentType === 'application/json') {
+      const envelope = await response.json().catch(() => null);
+      if (!envelope?.success || !envelope.data || typeof envelope.data !== 'object' || Array.isArray(envelope.data)) {
+        throw new ToolError('INVALID_RESULT', 'Expected an Imazeo JSON result.');
+      }
+      return { json: envelope.data as Record<string, unknown> };
+    }
+    if (!contentType) throw new ToolError('INVALID_RESULT', 'Missing output media type.');
+    return { binary: { contentType, data: new Uint8Array(await response.arrayBuffer()) } };
+  }
+
   return {
+    post,
+    async postJson(path: string, body: object, uploadLength?: number) {
+      const result = await post(path, body, {}, undefined, uploadLength);
+      if (!result.json) throw new ToolError('INVALID_RESULT', 'Expected a JSON response.');
+      return result.json;
+    },
+    password: pdfPasswordResolver(pdfPassword, pdfPasswords),
     context,
     project,
     async outputSummary(scope?: 'all' | 'generated') {

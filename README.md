@@ -1,8 +1,13 @@
 # Imazeo Media MCP Server
 
+[![npm version](https://img.shields.io/npm/v/@imazeo/mcp)](https://www.npmjs.com/package/@imazeo/mcp)
+[![JSR version](https://img.shields.io/jsr/v/@imazeo/mcp-server)](https://jsr.io/@imazeo/mcp-server)
+[![CI](https://github.com/Imazeohq/imazeo-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/Imazeohq/imazeo-mcp/actions/workflows/ci.yml)
+[![MIT license](https://img.shields.io/npm/l/@imazeo/mcp)](LICENSE)
+
 The official Imazeo MCP server connects a local Model Context Protocol client to an Imazeo project over stdio. The server runs on your machine and sends processing requests to the Imazeo API. Process images and PDFs, render Office files and public websites to images, generate QR codes and barcodes, manage dynamic QR links, and save private outputs. The server is MIT-licensed. Imazeo API usage follows your project's plan, limits, storage quota and credit balance.
 
-[Client setup](docs/clients.md) · [npm package](https://www.npmjs.com/package/@imazeo/mcp) · [API documentation](https://imazeo.com/docs/)
+[MCP documentation](https://imazeo.com/docs/mcp/) · [Client setup](docs/clients.md) · [Document workflows](docs/documents.md) · [API documentation](https://imazeo.com/docs/)
 
 ## Run locally
 
@@ -30,11 +35,15 @@ Configure the client to run `node` with the absolute path to `dist/cli.js` as it
 | --- | --- |
 | `IMAZEO_API_KEY` | Required project API key. Configure as a secret in the client. |
 | `IMAZEO_INPUT_DIR` | Optional absolute path to an existing directory. Enables local uploads. |
+| `IMAZEO_PDF_PASSWORD` | Optional default for requests that need a PDF password. |
+| `IMAZEO_PDF_PASSWORD_<NAME>` | Optional named secret. For example, `passwordRef: "INCOMING"` selects `IMAZEO_PDF_PASSWORD_INCOMING`. [PDF password examples](docs/documents.md#passwords-and-retention) |
 | `IMAZEO_OUTPUT_DIR` | Optional absolute path to an existing writable directory on a filesystem that supports hard links. Enables local downloads. |
 
 See [client configuration](docs/clients.md) for Cursor, Claude Desktop, Claude Code and VS Code. After starting the server, call `imazeo_project_capabilities` with `{}` to get the project ID without using processing credits. This connection check works without an input or output directory.
 
 ## Tools
+
+This reference describes the source in this checkout. For an installed package, use the matching release tag and the tools advertised by your client.
 
 All names below have the `imazeo_` prefix in MCP.
 
@@ -42,11 +51,19 @@ All names below have the `imazeo_` prefix in MCP.
 | --- | --- |
 | Project and credits | project_capabilities, quote_credits, get_operation, get_operation_result |
 | Images | upload_image, list_originals, transform_image, list_transformations |
-| PDF | inspect_pdf, render_pdf, merge_pdfs, extract_pdf_pages |
+| PDF inspection and page selection | inspect_pdf, read_pdf_source, render_pdf, merge_pdfs, extract_pdf_pages, organize_pdf, split_pdf |
+| PDF editing and extraction | edit_pdf, process_pdf, secure_pdf, extract_pdf_content |
+| PDF creation and HTML rendering | create_pdf, capture_html |
 | Static codes | generate_qr, generate_barcode |
 | Office and website rendering | submit_conversion, list_conversions, get_conversion, cancel_conversion, save_conversion |
 | Private outputs | list_outputs, download_output, save_artifact, list_artifacts, get_media, delete_media |
 | Dynamic QR | list_dynamic_qr, get_dynamic_qr, create_dynamic_qr, update_dynamic_qr, get_dynamic_qr_analytics, export_dynamic_qr_analytics |
+
+### Start with a document
+
+Ask your client to **quote a PDF of the Imazeo homepage and wait for approval**. The client can request `{"kind":"pdf.website-to-pdf","units":1}` from `imazeo_quote_credits`. After approval, use `imazeo_create_pdf` with `{"type":"website","url":"https://imazeo.com/"}` as `source`, `homepage.pdf` as `output` and `{"preview":true}` as `layout`. Supply the quote ID, a fresh idempotency key and confirmation. Review the PDF and any returned PNG preview.
+
+The [document guide](docs/documents.md) maps quote kinds to tools and walks through HTML printing, worksheet selection, page organization, redaction and password handling.
 
 ### Generate a QR code
 
@@ -71,7 +88,7 @@ The update replaces the saved appearance options. Include any settings you want 
 
 ### Processing and recovery
 
-Get a quote for each processing request. Use one unit for static codes, image transformations, PDF inspection, merging and extraction, and each conversion submission. For PDF rendering, quote the number of pages you select, up to 10. The default is page 1. For a remote image transform, set `remote: true` when quoting `image.transform`. Output files for multi-page PDF rendering receive a `-pN` suffix with the original page number.
+Get a quote for each processing request. Use one unit for each processing request except PDF rendering. For PDF rendering, quote the number of pages you select, up to 10. The default is page 1. For a public image URL, set `remote: true` when quoting `image.transform` or `image.to-pdf`. Output files for multi-page PDF rendering receive a `-pN` suffix with the original page number.
 
 Keep the idempotency key with the exact request. A network error or MCP cancellation can leave a remote request running. Use `imazeo_get_operation` or `imazeo_get_conversion` with the original key to recover status and retrieve available results. If a quote reports `replayEnabled: false`, synchronous processing may have no durable record. Check project usage before authorizing another attempt. Conversion jobs have their own lookup and cancellation endpoints. A cancellation request can race with completion, so check the returned job.
 
@@ -82,7 +99,7 @@ Choose directories you control. Provide relative input paths with forward slashe
 ## Limits and troubleshooting
 
 - Project capabilities and the active plan control what you can use. Check current credits and account usage in the [customer portal](https://app.imazeo.com/).
-- The server exposes document rendering to images, selected-page PDF rendering, basic static code styling and aggregate dynamic QR analytics. It uses a single project key per process.
+- Use one project key per server process. For local file access, grant only the directories you need. PDF metadata and form inspection can return document text to the client.
 - The local upload limit is 32 MiB per call. Responses from Imazeo are capped at 64 MiB. The server allows two calls in flight and applies a two-minute call deadline. The API or your MCP client can impose lower limits.
 - For authentication failures, check the project key and restart the client after updating its configuration. For a 429 response, wait according to the retry guidance. For a conflict, review the quote expiry, request key, job state or revision before retrying.
 - If a local write fails after processing, check `operationId` and `remoteAccepted` in the error. Recover retained output with a fresh filename when available. For multi-page results, the error can include files already written.

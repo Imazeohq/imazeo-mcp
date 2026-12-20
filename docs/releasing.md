@@ -10,7 +10,7 @@ them under the new version.
 
 1. Open **Actions → Create MCP release → Run workflow** and select `main`.
 2. Choose `patch` for a fix, `minor` for a compatible feature, or `major` for a breaking release. Leave the confirmation checkbox clear to see the exact next tag in the run summary.
-3. Run the workflow again with the same choice and check confirmation to release. GitHub checks the chosen version against npm and existing Git tags, then tests and pushes the release commit and its annotated tag together. Resolve an unpublished current tag before starting a new release.
+3. Run the workflow again with the same choice and check confirmation to release. GitHub checks the chosen version against npm and existing Git tags, then tests and pushes the release commit and its annotated tag together. Check that the latest npm version and the current package version match before tagging.
 
 GitHub dispatches **Release MCP package** on the new tag. With
 `MCP_RELEASE_DISPATCH_TOKEN` configured, the same run publishes to npm and
@@ -32,7 +32,7 @@ npm run release
 ## Set up JSR trusted publishing
 
 Link `Imazeohq/imazeo-mcp` to the package and keep the scope's membership
-check enabled. [JSR package settings](https://jsr.io/@imazeo/mcp-server/settings)
+check enabled. Open the publishing settings from the [JSR package](https://jsr.io/@imazeo/mcp-server) using a scope member account.
 
 To publish to both registries from **Create MCP release**, create a
 fine-grained GitHub token using a GitHub account that belongs to the JSR
@@ -46,7 +46,7 @@ short-lived OIDC credentials. [GitHub workflow dispatch permissions](https://doc
 
 ### Configure npm trusted publishing
 
-Configure the `npm` GitHub environment with deployment rules allowing release tags. GitHub publishes automatically unless the environment has a reviewer or other approval gate. When the next version is ready, add the following trusted publisher in `@imazeo/mcp` package settings on npmjs.com. Complete its first successful publish within two days of creating the connection. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
+Configure the `npm` GitHub environment with deployment rules allowing release tags. GitHub publishes automatically unless the environment has a reviewer or other approval gate. When the next version is ready, add the following trusted publisher in `@imazeo/mcp` package settings on npmjs.com. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
 
 | npm setting | Value |
 | --- | --- |
@@ -68,25 +68,26 @@ when dispatching an existing tag manually. [JSR scope membership](https://jsr.io
 [GitHub rerun behavior](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
 
 ```sh
-gh workflow run publish.yml --repo Imazeohq/imazeo-mcp --ref vX.Y.Z -f publish=true -f registry=jsr
+gh workflow run publish.yml --repo Imazeohq/imazeo-mcp --ref "$(git describe --tags --exact-match)" -f publish=true -f registry=jsr
 ```
 
 Verify the published version and `mcpName` before submitting the registry listing.
 
 ```sh
-npm view @imazeo/mcp@X.Y.Z version mcpName repository.url
+version=$(node -p "require('./package.json').version")
+npm view "@imazeo/mcp@$version" version mcpName repository.url
 ```
 
-Use the version you published in this command.
+Run both commands from a checkout of the exact release tag.
 
 ## Publish to the MCP Registry
 
 Publish the matching npm version first. Use `server.json` from the same GitHub Release or workflow artifact. The Registry checks the versioned npm manifest's `mcpName` against the server name in `server.json`. The artifact's manifest passes `npm run check:registry` during preparation.
 
-Authenticate with domain verification for `imazeo.com`. With DNS verification configured, run the following from the extracted artifact directory. The key file holds the hex signing key and belongs outside the checkout. The Registry also supports HTTP verification for this namespace. [MCP Registry authentication](https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/authentication.mdx) [Publisher commands](https://github.com/modelcontextprotocol/registry/blob/main/docs/reference/cli/commands.md)
+Authenticate with domain verification for `imazeo.com`. With DNS verification configured, run the following from the extracted artifact directory. Set `MCP_DNS_KEY_FILE` to the path to your hex signing key outside the checkout. The Registry also supports HTTP verification for this namespace. [MCP Registry authentication](https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/authentication.mdx) [Publisher commands](https://github.com/modelcontextprotocol/registry/blob/main/docs/reference/cli/commands.md)
 
 ```sh
-mcp-publisher login dns --domain=imazeo.com --private-key-file=/secure/path/to/key.hex
+mcp-publisher login dns --domain=imazeo.com --private-key-file="$MCP_DNS_KEY_FILE"
 mcp-publisher publish server.json
 ```
 
@@ -94,6 +95,6 @@ Verify that the listing shows `com.imazeo/media`, the released version, and the 
 
 ## Submit to other registries
 
-Registries that import the official MCP Registry can discover the listing after it is published. For direct submissions, reuse the artifact's `server.json` wherever the registry accepts the standard manifest. If it accepts individual fields, use `com.imazeo/media`, the public repository URL, and the same versioned launch command, such as `npx --yes @imazeo/mcp@1.0.0`. Declare `IMAZEO_API_KEY` as a required secret and the two local directory settings as optional. Choose the local `stdio` listing type where available. Follow each registry's account verification and submission process. [MCP Registry aggregators](https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/registry-aggregators.mdx)
+Registries that import the official MCP Registry can discover the listing after it is published. For direct submissions, reuse the artifact's `server.json` wherever the registry accepts the standard manifest. If it accepts individual fields, use `com.imazeo/media`, the public repository URL, and the versioned launch command from the matching release README. Declare `IMAZEO_API_KEY` as a required secret, `IMAZEO_PDF_PASSWORD` as the optional default PDF secret and both local directory settings as optional. Users configure [named PDF secrets](clients.md#example-with-two-pdf-passwords) privately in their client. Keep user-defined names out of the registry manifest. Choose the local `stdio` listing type where available. Follow each registry's account verification and submission process. [MCP Registry aggregators](https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/registry-aggregators.mdx)
 
 If a correction is needed after publication, prepare a new version and repeat the checks. Coordinate any npm deprecation or Registry withdrawal with maintainers before changing a published listing.

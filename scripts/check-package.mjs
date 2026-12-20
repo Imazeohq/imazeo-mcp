@@ -31,10 +31,12 @@ assert.equal(entry.runtimeHint, 'npx');
 assert.equal(entry.transport.type, 'stdio');
 assert.ok(!registry.remotes);
 assert.deepEqual(entry.environmentVariables.map(({ name }) => name), [
-  'IMAZEO_API_KEY', 'IMAZEO_INPUT_DIR', 'IMAZEO_OUTPUT_DIR',
+  'IMAZEO_API_KEY', 'IMAZEO_INPUT_DIR', 'IMAZEO_PDF_PASSWORD', 'IMAZEO_OUTPUT_DIR',
 ]);
 assert.equal(entry.environmentVariables[0].isRequired, true);
 assert.equal(entry.environmentVariables[0].isSecret, true);
+assert.equal(entry.environmentVariables[2].isSecret, true);
+assert.notEqual(entry.environmentVariables[2].isRequired, true);
 
 assert.ok(process.env.npm_execpath, 'Run with npm run check:package.');
 const createTarball = process.argv.includes('--pack');
@@ -50,8 +52,8 @@ const files = pack.files.map(({ path }) => path).sort();
 assert.deepEqual(files, [
   'CHANGELOG.md', 'LICENSE', 'README.md', 'SECURITY.md',
   'dist/api.js', 'dist/cli.js', 'dist/errors.js', 'dist/files.js', 'dist/schemas.js', 'dist/server.js',
-  'dist/tools/media.js', 'dist/tools/project.js',
-  'docs/clients.md',
+  'dist/passwords.js', 'dist/documents.js', 'dist/tools/creation.js', 'dist/tools/documents.js', 'dist/tools/media.js', 'dist/tools/project.js',
+  'docs/clients.md', 'docs/documents.md',
   'package.json', 'server.json',
 ].sort());
 const executable = await readFile(new URL('../' + pkg.bin['imazeo-mcp'], import.meta.url), 'utf8');

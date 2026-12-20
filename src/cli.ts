@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
+import { namedPdfPasswords } from './passwords.js';
 import { LocalFiles } from './files.js';
 import { ToolError } from './errors.js';
 import { createServer } from './server.js';
@@ -10,7 +11,9 @@ async function main() {
     throw new ToolError('INVALID_KEY', 'Set IMAZEO_API_KEY to an Imazeo project API key.');
   }
   const files = await LocalFiles.fromEnv(process.env);
-  serveStdio(() => createServer({ key, files }), {
+  const pdfPassword = process.env.IMAZEO_PDF_PASSWORD;
+  const pdfPasswords = namedPdfPasswords(process.env);
+  serveStdio(() => createServer({ key, files, pdfPassword, pdfPasswords }), {
     onerror: () => { process.stderr.write('imazeo-mcp: stdio protocol error.\n'); },
     maxSubscriptions: 8,
   });

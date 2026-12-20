@@ -1,6 +1,8 @@
 import { z } from 'zod';
+import { passwordRef } from '../passwords.js';
 import type { BinaryResult, ProcessingResult } from '@imazeo/sdk';
 import type { Register, ToolContext } from '../server.js';
+import { appendUpload, saveDocument } from '../documents.js';
 import { ToolError } from '../errors.js';
 import { imageTypes, documentTypes, pdfPages } from '../files.js';
 import {
@@ -12,11 +14,18 @@ const pdf = { '.pdf': documentTypes['.pdf'] };
 const codeMime = (format?: string) => format === 'svg' ? 'image/svg+xml' : 'image/png';
 const previewTypes = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 const codeTypes = { '.png': 'image/png', '.svg': 'image/svg+xml' };
+const generated = ['pdf_html', 'pdf_website', 'pdf_image', 'pdf_docx', 'pdf_xlsx', 'pdf_pptx'];
 const artifactTypes = {
+  pdf_compress: pdf, pdf_flatten: pdf, pdf_repair: pdf, pdf_text: { '.txt': 'text/plain' },
+  pdf_images: { '.png': 'image/png' }, pdf_ocr: pdf, pdf_pdfa: pdf, pdf_metadata: pdf,
+  pdf_form_fields: pdf, pdf_organize: pdf, pdf_watermark: pdf, pdf_page_numbers: pdf,
+  pdf_crop: pdf, pdf_resize: pdf, pdf_split: pdf, pdf_protect: pdf, pdf_unlock: pdf,
+  pdf_redact: pdf, pdf_html: pdf, pdf_website: pdf, pdf_image: pdf, pdf_docx: pdf,
+  pdf_xlsx: pdf, pdf_pptx: pdf, html_capture: previewTypes,
   qr: codeTypes, barcode: codeTypes, pdf_render: previewTypes,
   pdf_merge: pdf, pdf_extract: pdf, image_transform: imageTypes,
 };
-const previewKind = z.enum(['qr', 'barcode', 'pdf_render', 'pdf_merge', 'pdf_extract', 'image_transform']);
+const previewKind = z.enum(Object.keys(artifactTypes) as (keyof typeof artifactTypes)[]);
 const artifactKind = z.enum([...previewKind.options, 'docx_render', 'xlsx_render', 'pptx_render', 'website_capture']);
 const mediaSource = z.enum(['original', 'transform', 'artifact']);
 
@@ -39,6 +48,10 @@ export async function saveResult(result: ProcessingResult, name: string | undefi
   if ('pages' in result && !('pageCount' in result)) {
     if (!name) throw new ToolError('OUTPUT_REQUIRED', 'Specify an output filename to save rendered pages.');
     return ctx.files.save(name, pdfPages(result.pages), ctx.signal);
+  }
+  if ('pdf' in result || 'parts' in result || 'images' in result) {
+    if (!name) throw new ToolError('OUTPUT_REQUIRED', 'Choose an output name for the recovered document.');
+    return saveDocument(ctx, name, result);
   }
   if ('pageCount' in result) return { info: result };
   throw new ToolError('INVALID_RESULT', 'Imazeo returned an unexpected processing result.');
@@ -232,19 +245,40 @@ export function registerMedia(register: Register) {
     z.strictObject({
       input: pathInput, name: z.string().trim().min(1).max(120),
       kind: previewKind,
+      passwordRef,
+      usePassword: z.boolean().optional().describe('Set true to validate encrypted generated PDFs with the default password. A passwordRef selects a named password. pdf_protect always requires a password.'),
       sourceImageId: id.optional(), confirm: confirmation,
       requestSnapshot: z.record(z.string(), z.unknown())
         .refine((value) => Buffer.byteLength(JSON.stringify(value)) <= 65_536, 'Generation settings exceed the multipart field limit.')
         .optional().describe('Generation settings to retain for re-running the preview. Include only fields for the selected artifact kind.'),
     }), 'create',
-    async ({ input, name, kind, sourceImageId, requestSnapshot }, { api, files, signal }) => {
+    async ({ input, name, kind, sourceImageId, requestSnapshot, usePassword, passwordRef }, { api, files, signal }) => {
+      if (passwordRef !== undefined && usePassword === false) {
+        throw new ToolError('INVALID_INPUT', 'Remove usePassword: false when selecting a password reference.');
+      }
+      const requiresPassword = kind === 'pdf_protect' || usePassword || passwordRef !== undefined;
+      if (requiresPassword && kind !== 'pdf_protect' && !generated.includes(kind)) {
+        throw new ToolError('INVALID_INPUT', 'Only protected or generated PDFs accept a password.');
+      }
+      const password = requiresPassword ? api.password(passwordRef) : undefined;
       const [file] = await files.readMany([input], artifactTypes[kind], signal);
       if (!file?.contentType) {
         throw new ToolError('INVALID_FILE_TYPE', 'The preview must have a supported media extension.');
       }
-      const artifact = await (await api.project()).artifacts.save(file, {
-        displayName: name, kind, contentType: file.contentType, sourceImageId, requestSnapshot,
-      });
+      const form = new FormData();
+      form.append('kind', kind);
+      form.append('displayName', name);
+      form.append('contentType', file.contentType);
+      if (sourceImageId) form.append('sourceImageId', sourceImageId);
+      if (requestSnapshot) {
+        if (/"(?:password|passwordRef|apiKey|authorization)"\s*:/i.test(JSON.stringify(requestSnapshot))) {
+          throw new ToolError('INVALID_INPUT', 'Exclude credentials and passwords from saved settings.');
+        }
+        form.append('requestSnapshot', JSON.stringify(requestSnapshot));
+      }
+      if (password !== undefined) form.append('password', password);
+      appendUpload(form, file);
+      const artifact = await api.postJson('tools/artifacts', form, file.data.byteLength);
       const { requestSnapshot: _snapshot, ...metadata } = artifact;
       return { artifact: metadata };
     });

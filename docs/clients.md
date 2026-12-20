@@ -4,6 +4,10 @@ Install a [supported Node.js version](../README.md#run-locally) on the same mach
 
 Add `IMAZEO_INPUT_DIR` to the server's `env` object to enable local uploads and `IMAZEO_OUTPUT_DIR` to enable local downloads. Set each to an existing, dedicated absolute directory path. The output directory must be writable and on a filesystem that supports hard links. On Windows, escape backslashes in JSON or use forward slashes. Keep API keys and personal directory locations in private configuration.
 
+## Document access
+
+Keep PDF passwords in the server's private environment. You can set `IMAZEO_PDF_PASSWORD` as a default, configure named secrets alone or use both. Restart the server after changing its environment. Pass only the name in [document requests](documents.md#passwords-and-retention).
+
 ## Cursor
 
 Use the `mcpServers` object in `.cursor/mcp.json` or in the global MCP configuration. The Cursor process must have access to the environment variable used below. [Cursor MCP configuration](https://cursor.com/docs/mcp)
@@ -25,7 +29,7 @@ Use the `mcpServers` object in `.cursor/mcp.json` or in the global MCP configura
 
 ## Claude Desktop
 
-Open Settings, then Developer, then Edit Config. Replace the placeholder in your private local configuration with a project key and restart Claude Desktop. Keep the configuration file private because the value is stored there. [Claude Desktop local server guide](https://modelcontextprotocol.io/docs/develop/connect-local-servers)
+Open Settings, then Developer, then Edit Config. Fill in the empty `IMAZEO_API_KEY` value in your private configuration and restart Claude Desktop. Keep the configuration file private because the value is stored there. [Claude Desktop local server guide](https://modelcontextprotocol.io/docs/develop/connect-local-servers)
 
 ~~~json
 {
@@ -34,7 +38,7 @@ Open Settings, then Developer, then Edit Config. Replace the placeholder in your
       "command": "npx",
       "args": ["--yes", "@imazeo/mcp@1.1.0"],
       "env": {
-        "IMAZEO_API_KEY": "<project-api-key>"
+        "IMAZEO_API_KEY": ""
       }
     }
   }
@@ -84,6 +88,18 @@ Use the native MCP configuration in `.vscode/mcp.json` or open the user configur
       }
     }
   }
+}
+~~~
+
+## Example with two PDF passwords
+
+If Cursor has access to two private environment variables, use this `env` object in the [Cursor configuration](#cursor). This setup needs no default password. Select `INCOMING` to open a supplier's PDF and `DELIVERY` to protect a customer copy. Leave out any secrets the client does not need.
+
+~~~json
+{
+  "IMAZEO_API_KEY": "${env:IMAZEO_API_KEY}",
+  "IMAZEO_PDF_PASSWORD_INCOMING": "${env:IMAZEO_PDF_PASSWORD_INCOMING}",
+  "IMAZEO_PDF_PASSWORD_DELIVERY": "${env:IMAZEO_PDF_PASSWORD_DELIVERY}"
 }
 ~~~
 

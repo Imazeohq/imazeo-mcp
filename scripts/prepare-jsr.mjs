@@ -6,7 +6,7 @@ if (!output) throw new Error('Usage: node scripts/prepare-jsr.mjs <new-directory
 
 const { version, dependencies } = JSON.parse(readFileSync('package.json', 'utf8'));
 const name = '@imazeo/mcp-server';
-const files = ['src', 'docs/clients.md', 'README.md', 'LICENSE', 'CHANGELOG.md', 'SECURITY.md'];
+const files = ['src', 'docs/clients.md', 'docs/documents.md', 'README.md', 'LICENSE', 'CHANGELOG.md', 'SECURITY.md'];
 mkdirSync(output);
 for (const file of files) cpSync(file, join(output, file), { recursive: true });
 
