@@ -29,7 +29,11 @@ assert.equal(entry.identifier, pkg.name);
 assert.equal(entry.version, pkg.version);
 assert.equal(entry.runtimeHint, 'npx');
 assert.equal(entry.transport.type, 'stdio');
-assert.ok(!registry.remotes);
+assert.deepEqual(registry.remotes, [{
+  type: 'streamable-http',
+  url: 'https://mcp.imazeo.com/mcp',
+  headers: [{ name: 'X-API-Key', description: 'Imazeo project API key.', isRequired: true, isSecret: true }],
+}]);
 assert.deepEqual(entry.environmentVariables.map(({ name }) => name), [
   'IMAZEO_API_KEY', 'IMAZEO_INPUT_DIR', 'IMAZEO_PDF_PASSWORD', 'IMAZEO_OUTPUT_DIR',
 ]);
