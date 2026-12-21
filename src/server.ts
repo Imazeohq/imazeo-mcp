@@ -9,7 +9,7 @@ import { registerDocuments } from './tools/documents.js';
 import { registerMedia } from './tools/media.js';
 import { registerProject } from './tools/project.js';
 
-export const identity = { name: 'com.imazeo/media', title: 'Imazeo Media', version: '1.2.0' };
+export const identity = { name: 'com.imazeo/media', title: 'Imazeo Media', version: '1.2.1' };
 
 export type Effect = 'read' | 'download' | 'idempotent' | 'create' | 'destructive';
 const annotations: Record<Effect, ToolAnnotations> = {
