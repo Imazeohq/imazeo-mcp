@@ -9,6 +9,20 @@
   },
   "version": "1.2.0",
   "websiteUrl": "https://imazeo.com/docs/mcp/",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.imazeo.com/mcp",
+      "headers": [
+        {
+          "name": "X-API-Key",
+          "description": "Imazeo project API key.",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ],
   "packages": [
     {
       "registryType": "npm",
