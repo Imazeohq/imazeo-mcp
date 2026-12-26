@@ -1,6 +1,6 @@
 {
   "name": "@imazeo/mcp",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Official Imazeo stdio MCP server for image transforms, PDF editing and OCR, Office and HTML conversion, website capture, QR codes and barcodes",
   "type": "module",
   "license": "MIT",

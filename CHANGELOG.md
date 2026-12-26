@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.2
 
 - Updated `@imazeo/sdk` from 1.1.1 to 1.2.1. Document processing, conversions, artifact uploads, project summaries, credit quotes and operation lookups now use native SDK methods.
 - Added render selection `all`, conditional transformation downloads and scan feedback for designed QR codes and barcodes.

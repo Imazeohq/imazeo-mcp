@@ -57,7 +57,7 @@ The hosted server cannot open local paths or write to your disk. For each upload
 
 ## Local stdio
 
-Install a [supported Node.js version](../README.md#run-locally) on the same machine as your client. These examples pin the published npm release. For a source checkout, use `node` as the command and supply the absolute path to the built `dist/cli.js` as its only argument. If a Windows client cannot launch `npx` directly, use `cmd.exe` as the command with arguments `["/d", "/c", "npx", "--yes", "@imazeo/mcp@1.2.1"]`. Restart the client or reload its MCP configuration after changes.
+Install a [supported Node.js version](../README.md#run-locally) on the same machine as your client. These examples pin the published npm release. For a source checkout, use `node` as the command and supply the absolute path to the built `dist/cli.js` as its only argument. If a Windows client cannot launch `npx` directly, use `cmd.exe` as the command with arguments `["/d", "/c", "npx", "--yes", "@imazeo/mcp@1.2.2"]`. Restart the client or reload its MCP configuration after changes.
 
 Add `IMAZEO_INPUT_DIR` to the server's `env` object to enable local uploads and `IMAZEO_OUTPUT_DIR` to enable local downloads. Set each to an existing, dedicated absolute directory path. The output directory must be writable and on a filesystem that supports hard links. On Windows, escape backslashes in JSON or use forward slashes. Keep API keys and personal directory locations in private configuration.
 
@@ -75,7 +75,7 @@ Use the `mcpServers` object in `.cursor/mcp.json` or in the global MCP configura
     "imazeo": {
       "type": "stdio",
       "command": "npx",
-      "args": ["--yes", "@imazeo/mcp@1.2.1"],
+      "args": ["--yes", "@imazeo/mcp@1.2.2"],
       "env": {
         "IMAZEO_API_KEY": "${env:IMAZEO_API_KEY}"
       }
@@ -93,7 +93,7 @@ Open Settings, then Developer, then Edit Config. Fill in the empty `IMAZEO_API_K
   "mcpServers": {
     "imazeo": {
       "command": "npx",
-      "args": ["--yes", "@imazeo/mcp@1.2.1"],
+      "args": ["--yes", "@imazeo/mcp@1.2.2"],
       "env": {
         "IMAZEO_API_KEY": ""
       }
@@ -112,7 +112,7 @@ Use `.mcp.json` for a project-scoped server. Claude Code expands the API key fro
     "imazeo": {
       "type": "stdio",
       "command": "npx",
-      "args": ["--yes", "@imazeo/mcp@1.2.1"],
+      "args": ["--yes", "@imazeo/mcp@1.2.2"],
       "env": {
         "IMAZEO_API_KEY": "${IMAZEO_API_KEY}"
       }
@@ -139,7 +139,7 @@ Use the native MCP configuration in `.vscode/mcp.json` or open the user configur
     "imazeo": {
       "type": "stdio",
       "command": "npx",
-      "args": ["--yes", "@imazeo/mcp@1.2.1"],
+      "args": ["--yes", "@imazeo/mcp@1.2.2"],
       "env": {
         "IMAZEO_API_KEY": "${input:imazeo-api-key}"
       }

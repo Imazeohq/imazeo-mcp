@@ -27,7 +27,7 @@ This repository provides the MIT-licensed stdio server. The local process sends 
 Use Node.js 22.19 or later in the 22.x line, 24.x, or 26.x and an MCP client that can launch a local stdio server. Create an Imazeo project and issue a [project API key](https://imazeo.com/docs/authentication/). Configure the client to launch the published package with the following command.
 
 ~~~sh
-npx --yes @imazeo/mcp@1.2.1
+npx --yes @imazeo/mcp@1.2.2
 ~~~
 
 Set the command to `npx` and give it `--yes` and the versioned package specifier as separate arguments. The client starts the server and uses its standard input and output for MCP messages.
