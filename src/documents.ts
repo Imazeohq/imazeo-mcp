@@ -1,11 +1,8 @@
 import path from 'node:path';
+import type { BinaryResult, PdfPreview } from '@imazeo/sdk';
 import { z } from 'zod';
 import { ToolError } from './errors.js';
 import type { ToolContext } from './server.js';
-
-export function appendUpload(form: FormData, file: { data: Uint8Array; filename?: string; contentType?: string }, field = 'file') {
-  form.append(field, new Blob([new Uint8Array(file.data)], { type: file.contentType }), file.filename);
-}
 
 export function sibling(name: string, suffix: string, extension?: string) {
   const parsed = path.parse(name);
@@ -85,11 +82,7 @@ export async function prepareDocument(ctx: ToolContext, output: string, preview?
   if (preview) await ctx.files.prepare(sibling(output, 'preview', '.png'), 'image/png');
 }
 
-export async function processDocument(
-  ctx: ToolContext, output: string, route: string, body: object, query: object,
-  request: { quoteId: string; idempotencyKey: string },
-) {
-  const result = await ctx.api.post(route, body, query, request);
-  if (result.binary) return ctx.files.save(output, [result.binary], ctx.signal);
-  return saveDocument(ctx, output, result.json);
+export async function savePdf(ctx: ToolContext, output: string, result: BinaryResult | PdfPreview) {
+  if ('data' in result) return ctx.files.save(output, [result], ctx.signal);
+  return saveDocument(ctx, output, result);
 }

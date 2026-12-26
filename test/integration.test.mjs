@@ -65,7 +65,10 @@ test('quotes before generating a QR code and downloads replay without embedding 
       assert.equal(r.headers.get('x-quote-id'), quoteId);
       assert.equal(r.headers.get('idempotency-key'), idempotencyKey);
       assert.deepEqual(JSON.parse(r.body), { content, design });
-      return binary('qr-bytes', 'image/png', { 'x-operation-id': operationId });
+      return binary('qr-bytes', 'image/png', {
+        'x-operation-id': operationId, 'x-code-scan': 'exact',
+        'x-code-warnings': 'dense, logo,stress-failed,untrusted-header-value',
+      });
     }
     if (r.url.pathname === prefix + '/operations/lookup') {
       assert.deepEqual(JSON.parse(r.body), { kind: 'code.qr', key: idempotencyKey });
@@ -77,6 +80,8 @@ test('quotes before generating a QR code and downloads replay without embedding 
   assert.equal(ok(await h.call('quote_credits', { kind: 'code.qr', units: 1 })).quote.credits, 1);
   const result = ok(await h.call('generate_qr', { ...processing, options: { content, design }, output: 'scan.png' }));
   assert.equal(result.operationId, operationId);
+  assert.deepEqual(result.scan, { exact: true, warnings: ['dense', 'logo', 'stress-failed'] });
+  assert.doesNotMatch(JSON.stringify(result), /untrusted-header-value/);
   assert.equal(result.files[0].name, 'scan.png');
   assert.equal(result.files[0].bytes, 8);
   assert.equal(await readFile(path.join(h.output, 'scan.png'), 'utf8'), 'qr-bytes');
@@ -229,6 +234,55 @@ test('uploads inputs in multipart order and writes selected PDF pages without ba
   assert.equal(await readFile(path.join(h.output, 'slide-p3.png'), 'utf8'), 'page 3');
   assert.doesNotMatch(JSON.stringify(render), /cGFnZSA/);
   assert.deepEqual((await readdir(h.output)).sort(), ['merged.pdf', 'slide-p1.png', 'slide-p3.png']);
+});
+
+test('render all preflights both output shapes and leaves extraction explicit', async (t) => {
+  let calls = 0;
+  const h = await harness(t, (r) => {
+    assert.equal(r.url.pathname, prefix + '/tools/pdf/render');
+    assert.equal(r.url.search, '?all=true');
+    assert.equal(r.headers.get('x-quote-id'), quoteId);
+    if (++calls === 1) return binary('one', 'image/png', { 'x-pdf-page': '1' });
+    return json({ pages: [1, 2].map((pageNumber) => ({
+      pageNumber, contentType: 'image/png', width: 2, height: 2, data: 'YWJj',
+    })) });
+  });
+  await writeFile(path.join(h.input, 'a.pdf'), 'PDF a');
+  const args = { ...processing, input: 'a.pdf', output: 'one.png', selection: { mode: 'all' } };
+  error(await h.call('extract_pdf_pages', { ...args, output: 'extract.pdf' }), 'INVALID_INPUT');
+  error(await h.call('extract_pdf_pages', { ...args, output: 'extract.pdf',
+    selection: { mode: 'pages', pages: Array.from({ length: 100 }, (_, i) => i + 1) },
+  }), 'INVALID_INPUT');
+  assert.equal(ok(await h.call('render_pdf', args)).files[0].name, 'one.png');
+  error(await h.call('render_pdf', args), 'OUTPUT_EXISTS');
+  const batch = { ...args, output: 'batch.png' };
+  assert.deepEqual(ok(await h.call('render_pdf', batch)).files.map((file) => file.name), ['batch-p1.png', 'batch-p2.png']);
+  error(await h.call('render_pdf', batch), 'OUTPUT_EXISTS');
+  assert.equal(calls, 2);
+});
+
+test('conditional transform downloads return an etag and skip writing unchanged bytes', async (t) => {
+  const etag = '"' + 'a'.repeat(64) + '"';
+  const old = '"' + 'b'.repeat(64) + '"';
+  const seen = [];
+  const h = await harness(t, (r) => {
+    const match = r.headers.get('if-none-match');
+    seen.push(match);
+    if (match === etag) return new Response(null, { status: 304, headers: { etag } });
+    return binary('image', 'image/webp', { etag });
+  });
+  const args = { source: 'transform', id: jobId, output: 'current.webp' };
+  error(await h.call('download_output', { ...args, source: 'artifact', ifNoneMatch: etag }), 'INVALID_INPUT');
+  error(await h.call('download_output', { ...args, ifNoneMatch: etag + '\r\nX-Extra: unsafe' }), 'INVALID_INPUT');
+  assert.equal(ok(await h.call('download_output', args)).etag, etag);
+  const next = { ...args, output: 'next.webp' };
+  const unchanged = ok(await h.call('download_output', { ...next, ifNoneMatch: etag }));
+  assert.equal(unchanged.notModified, true);
+  assert.equal(unchanged.etag, etag);
+  assert.deepEqual(unchanged.files, []);
+  assert.deepEqual(await readdir(h.output), ['current.webp']);
+  assert.equal(ok(await h.call('download_output', { ...next, ifNoneMatch: old })).etag, etag);
+  assert.deepEqual(seen, [null, etag, old]);
 });
 
 test('submits a remote transformation with an explicit processing key and supports outputs filters', async (t) => {

@@ -147,6 +147,7 @@ const pageNumber = z.int().min(1).max(100);
 const pages = z.strictObject({
   mode: z.literal('pages'),
   pages: z.array(pageNumber).min(1).max(100)
+    .refine((values) => values.join(',').length <= 200, 'Use a range or a page list of at most 200 characters.')
     .refine((values) => new Set(values).size === values.length, 'Page numbers must be unique.'),
 });
 const range = z.strictObject({
@@ -156,6 +157,10 @@ const range = z.strictObject({
 }).refine(({ start, end }) => end >= start, 'Page range end must be at or after its start.');
 
 export const pdfSelection = z.discriminatedUnion('mode', [pages, range]);
+export const renderSelection = z.discriminatedUnion('mode', [
+  pages, range,
+  z.strictObject({ mode: z.literal('all').describe('Render from page 1 up to the service limit of at most 10 pages.') }),
+]);
 
 type Selection = z.output<typeof pdfSelection>;
 

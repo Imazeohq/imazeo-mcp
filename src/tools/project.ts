@@ -36,8 +36,8 @@ export function registerProject(register: Register) {
     }), 'read',
     async ({ detail, scope }, { api }) => {
       if (!detail || detail === 'identity') return api.context();
-      if (detail === 'outputs') return { outputs: await api.outputSummary(scope) };
       const sdk = await api.project();
+      if (detail === 'outputs') return { outputs: await sdk.outputs.summary(scope) };
       if (detail === 'conversions') return { conversions: await sdk.conversions.capabilities() };
       return { dynamicQr: await sdk.dynamicCodes.capabilities() };
     });
@@ -53,7 +53,7 @@ export function registerProject(register: Register) {
       if ((remote && kind !== 'image.transform' && kind !== 'image.to-pdf') || (kind === 'pdf.render' ? units > 10 : units !== 1)) {
         throw new ToolError('INVALID_INPUT', 'Quote one unit per operation or up to 10 for PDF rendering. Use remote for image transforms or image-to-PDF with a URL.');
       }
-      return { quote: await api.postJson('credits/quote', { kind, units, remote }) };
+      return { quote: await (await api.project()).credits.quote({ kind, units, remote }) };
     });
 
   register('get_operation',
@@ -67,9 +67,10 @@ export function registerProject(register: Register) {
       ]),
     }), 'read',
     async ({ lookup }, { api }) => {
+      const { operations } = await api.project();
       const operation = lookup.by === 'id'
-        ? await (await api.project()).operations.get(lookup.id)
-        : await api.postJson('operations/lookup', { kind: lookup.kind, key: lookup.idempotencyKey });
+        ? await operations.get(lookup.id)
+        : await operations.lookup({ kind: lookup.kind, key: lookup.idempotencyKey });
       return { operation };
     });
 
@@ -93,9 +94,7 @@ export function registerProject(register: Register) {
       }
       const extension = ('.' + source.engine) as keyof typeof documentTypes;
       const [file] = await files.readMany([source.input], { [extension]: documentTypes[extension] }, signal);
-      const job = source.engine === 'docx'
-        ? await api.submitDocx(file!, request, source.options)
-        : await (await api.project()).conversions[source.engine](file!, request, source.options);
+      const job = await (await api.project()).conversions[source.engine](file!, request, source.options);
       return { job: jobSummary(job) };
     });
 
