@@ -25,6 +25,18 @@ Use the tool list returned by your running server to check available operations.
 
 Request a quote from `imazeo_quote_credits` for one unit. For `pdf.render` use the number of pages selected, up to ten. For an image URL set `remote` to `true` on the `image.to-pdf` quote. Review the charge and data transfer with the user. For each approved processing request, pass the returned `quote.id` as `quoteId`, a new UUID v4 as `idempotencyKey` and `confirm: true`. Keep the key for recovery.
 
+## Render PDF pages
+
+The local `imazeo_render_pdf` tool defaults to page 1. Choose a selection before requesting the `pdf.render` quote.
+
+| `selection` | Pages and quote units |
+| --- | --- |
+| `{"mode":"pages","pages":[3,1]}` | Pages 3 and 1 in that order, two units |
+| `{"mode":"range","start":4,"end":6}` | Pages 4 through 6, three units |
+| `{"mode":"all"}` | From page 1 up to the service limit. Quote the page count capped at 10, or 10 units if the count is unknown. |
+
+Use a fresh output name. One page produces the requested file, such as `report.png`. Multiple pages produce `report-p1.png`, `report-p2.png` and so on. In `all` mode the server checks the plain name and all ten numbered names before uploading. For longer documents request subsequent ranges of up to ten pages with separate quotes. To create a PDF subset, use `imazeo_extract_pdf_pages` with `pages` or `range`. Comma-separated page numbers must fit in 200 characters.
+
 ## Print a packing slip
 
 Ask the client to quote `pdf.html-to-pdf`, then call `imazeo_create_pdf` with this `source` object.

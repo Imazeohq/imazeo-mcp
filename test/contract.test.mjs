@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { writeFile, readFile } from 'node:fs/promises';
@@ -32,6 +33,12 @@ function verifyRequest(r) {
   }
   return route;
 }
+
+test('the installed Imazeo SDK matches the reviewed project-key contract', () => {
+  execFileSync(process.execPath, ['scripts/contract.mjs', 'node_modules/@imazeo/sdk/openapi/backend.json'], {
+    cwd: new URL('../', import.meta.url),
+  });
+});
 
 test('exercise every project-key route through the MCP client and check wire fields', async (t) => {
   let response;

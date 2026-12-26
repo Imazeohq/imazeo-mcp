@@ -5,9 +5,22 @@
 [![CI](https://github.com/Imazeohq/imazeo-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/Imazeohq/imazeo-mcp/actions/workflows/ci.yml)
 [![MIT license](https://img.shields.io/npm/l/@imazeo/mcp)](LICENSE)
 
-The official Imazeo MCP server connects a local Model Context Protocol client to an Imazeo project over stdio. The server runs on your machine and sends processing requests to the Imazeo API. Process images and PDFs, render Office files and public websites to images, generate QR codes and barcodes, manage dynamic QR links, and save private outputs. The server is MIT-licensed. Imazeo API usage follows your project's plan, limits, storage quota and credit balance.
+Connect an MCP client to your Imazeo project to process images and PDFs, render Office files and websites, generate QR codes and barcodes, manage dynamic links and save private outputs. Both connection options use a [project API key](https://imazeo.com/docs/authentication/) and share your project's credits, plan limits and storage quota.
 
 [MCP documentation](https://imazeo.com/docs/mcp/) · [Client setup](docs/clients.md) · [Document workflows](docs/documents.md) · [API documentation](https://imazeo.com/docs/)
+
+## Choose a connection
+
+| | [Hosted MCP](https://mcp.imazeo.com/) | [Local npm package](#run-locally) |
+| --- | --- | --- |
+| Transport | Streamable HTTP at `https://mcp.imazeo.com/mcp` | stdio over a local Node.js process |
+| Authentication | Secret `X-API-Key` request header | Private `IMAZEO_API_KEY` environment variable |
+| Files | Inline base64 or supported URLs and project IDs | Dedicated local directories, supported URLs and project IDs |
+| Tools | 39 tools, no PDF passwords | 40 tools including `imazeo_secure_pdf` |
+
+For hosted access, follow the [Codex, Claude Code or VS Code setup](docs/clients.md#hosted-streamable-http). No npm installation is needed. Keep the key out of URLs and prompts. The hosted server accepts at most 4 MiB of request JSON including base64. Check its advertised input schemas before sending files.
+
+This repository provides the MIT-licensed stdio server. The local process sends approved work to the Imazeo API. Choose it for password-protected workflows or to keep binary results out of the conversation. The tool examples below use local filenames.
 
 ## Run locally
 
@@ -45,7 +58,7 @@ See [client configuration](docs/clients.md) for Cursor, Claude Desktop, Claude C
 
 This reference describes the source in this checkout. For an installed package, use the matching release tag and the tools advertised by your client.
 
-All names below have the `imazeo_` prefix in MCP.
+All names below have the `imazeo_` prefix in MCP. The 40 tools group 76 project-key API operations, including all 36 credit quote kinds. Account administration, key management and customer billing require separate credentials and stay outside the tool catalog.
 
 | Workflow | Tools |
 | --- | --- |
@@ -91,6 +104,12 @@ The update replaces the saved appearance options. Include any settings you want 
 Get a quote for each processing request. Use one unit for each processing request except PDF rendering. For PDF rendering, quote the number of pages you select, up to 10. The default is page 1. For a public image URL, set `remote: true` when quoting `image.transform` or `image.to-pdf`. Output files for multi-page PDF rendering receive a `-pN` suffix with the original page number.
 
 Keep the idempotency key with the exact request. A network error or MCP cancellation can leave a remote request running. Use `imazeo_get_operation` or `imazeo_get_conversion` with the original key to recover status and retrieve available results. If a quote reports `replayEnabled: false`, synchronous processing may have no durable record. Check project usage before authorizing another attempt. Conversion jobs have their own lookup and cancellation endpoints. A cancellation request can race with completion, so check the returned job.
+
+### Checking results
+
+- For PDF renders, [choose pages or render from the beginning](docs/documents.md#render-pdf-pages). Extraction always requires specific pages or a range.
+- When Imazeo reports an exact QR or barcode scan, inspect `scan.warnings`. A `dense` code has small modules, `logo` indicates an embedded logo and `stress-failed` means the additional scan test failed. Test the code at its intended print size.
+- To refresh a retained transformation, call `imazeo_download_output` with `source: "transform"`, the same ID, a new output filename and the previous `etag` as `ifNoneMatch`. Preserve the quotes within the tag. If the bytes are unchanged, the tool returns `notModified: true` and an empty `files` list.
 
 ### Files and privacy
 

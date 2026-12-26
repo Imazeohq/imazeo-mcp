@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { passwordRef } from '../passwords.js';
-import { appendUpload, prepareDocument, processDocument, saveDocument, sibling } from '../documents.js';
+import { prepareDocument, saveDocument, savePdf, sibling } from '../documents.js';
 import { ToolError } from '../errors.js';
 import { documentTypes } from '../files.js';
 import { confirmation, output, pathInput, processing } from '../schemas.js';
@@ -74,12 +74,9 @@ const edit = z.discriminatedUnion('action', [
     ]) }),
 ]);
 
-async function upload(ctx: ToolContext, paths: string[], image?: string) {
-  const form = new FormData();
-  const files = await ctx.files.readMany(image ? [...paths, image] : paths,
-    image ? [pdf, marks] : pdf, ctx.signal);
-  files.forEach((file, index) => appendUpload(form, file, index < paths.length ? 'file' : 'image'));
-  return form;
+async function readPdf(ctx: ToolContext, input: string) {
+  const [file] = await ctx.files.readMany([input], pdf, ctx.signal);
+  return file!;
 }
 
 export function registerDocuments(register: Register) {
@@ -94,12 +91,16 @@ export function registerDocuments(register: Register) {
     ]) }), 'create', async ({ input, view }, ctx) => {
       if ('output' in view) await ctx.files.prepare(view.output, 'image/png');
       if (view.type === 'thumbnails') await ctx.files.prepare(sibling(view.output, 'p1'), 'image/png');
-      const form = await upload(ctx, [input]);
-      const route = 'tools/pdf/' + (view.type === 'thumbnails' ? 'organize/thumbnails' : view.type + '/source');
-      const result = await ctx.api.post(route, form, 'page' in view ? { page: view.page } : {});
-      if (!result.json) throw new ToolError('INVALID_RESULT', 'Expected a PDF inspection result.');
-      if ('output' in view) return saveDocument(ctx, view.output, result.json);
-      return { source: result.json };
+      const file = await readPdf(ctx, input);
+      const { pdf: documents } = await ctx.api.project();
+      const { signal } = ctx;
+      switch (view.type) {
+        case 'metadata': return { source: await documents.metadataSource(file, { signal }) };
+        case 'form-fields': return { source: await documents.formFieldsSource(file, { signal }) };
+        case 'thumbnails': return saveDocument(ctx, view.output, await documents.thumbnails(file, { signal }));
+        case 'crop': return saveDocument(ctx, view.output, await documents.cropSource(file, { page: view.page, signal }));
+        case 'redact': return saveDocument(ctx, view.output, await documents.redactSource(file, { page: view.page, signal }));
+      }
     });
 
   register('edit_pdf',
@@ -107,34 +108,31 @@ export function registerDocuments(register: Register) {
     z.strictObject({ ...task, edit }), 'create', async ({ input, output, edit, ...request }, ctx) => {
       await prepareDocument(ctx, output, edit.preview);
       const image = edit.action === 'watermark' && edit.watermark.type === 'image' ? edit.watermark.image : undefined;
-      const form = await upload(ctx, [input], image);
-      const { action, ...params } = edit;
-      const query: Record<string, unknown> = { ...params };
-      if (edit.action === 'metadata') {
-        delete query.fields;
-        for (const [key, value] of Object.entries(edit.fields)) form.append(key, value!);
-      } else if (edit.action === 'redact' || edit.action === 'form-fields') {
-        const key = edit.action === 'redact' ? 'boxes' : 'values';
-        form.append(key, JSON.stringify(query[key]));
-        delete query[key];
-      } else if (edit.action === 'crop') {
-        delete query.box;
-        const { left, top, right, bottom } = edit.box;
-        query.cropBox = [left, top, right, bottom].join(',');
-      } else if (edit.action === 'resize') {
-        delete query.size;
-        Object.assign(query, edit.size);
-      } else if (edit.action === 'watermark') {
-        delete query.watermark;
-        if (edit.watermark.type === 'text') {
-          const { text, ...style } = edit.watermark;
-          form.append('text', text);
-          Object.assign(query, style);
-        } else {
-          Object.assign(query, { type: 'image', size: edit.watermark.size });
+      const [file, logo] = await ctx.files.readMany(image ? [input, image] : [input], image ? [pdf, marks] : pdf, ctx.signal);
+      const { pdf: documents } = await ctx.api.project();
+      const options = { ...request, signal: ctx.signal, preview: edit.preview };
+      switch (edit.action) {
+        case 'metadata':
+          return savePdf(ctx, output, await documents.metadata(file!, { ...options, ...edit.fields }));
+        case 'form-fields':
+          return savePdf(ctx, output, await documents.formFields(file!, { ...options, values: edit.values }));
+        case 'crop':
+          return savePdf(ctx, output, await documents.crop(file!, { ...options, cropBox: edit.box, ranges: edit.ranges }));
+        case 'redact':
+          return savePdf(ctx, output, await documents.redact(file!, { ...options, boxes: edit.boxes }));
+        case 'resize':
+          return savePdf(ctx, output, await documents.resize(file!, {
+            ...options, ...edit.size, scaling: edit.scaling, ranges: edit.ranges,
+          }));
+        case 'page-numbers':
+          return savePdf(ctx, output, await documents.pageNumbers(file!, { ...options, ...edit }));
+        case 'watermark': {
+          const mark = edit.watermark.type === 'image' ? { ...edit.watermark, image: logo! } : edit.watermark;
+          return savePdf(ctx, output, await documents.watermark(file!, {
+            ...options, ...mark, opacity: edit.opacity, rotation: edit.rotation, position: edit.position, ranges: edit.ranges,
+          }));
         }
       }
-      return processDocument(ctx, output, 'tools/pdf/' + action, form, query, request);
     });
 
   register('process_pdf',
@@ -148,8 +146,10 @@ export function registerDocuments(register: Register) {
       z.strictObject({ action: z.literal('pdfa'), preview, part: z.literal([1, 2, 3]).optional() }),
     ]) }), 'create', async ({ input, output, options, ...request }, ctx) => {
       await prepareDocument(ctx, output, 'preview' in options && options.preview);
-      const { action, ...query } = options;
-      return processDocument(ctx, output, 'tools/pdf/' + action, await upload(ctx, [input]), query, request);
+      const file = await readPdf(ctx, input);
+      const { pdf: documents } = await ctx.api.project();
+      const result = await documents[options.action](file, { ...options, ...request, signal: ctx.signal });
+      return savePdf(ctx, output, result);
     });
 
   register('secure_pdf',
@@ -158,9 +158,9 @@ export function registerDocuments(register: Register) {
     async ({ input, output, action, passwordRef, ...request }, ctx) => {
       const password = ctx.api.password(passwordRef);
       await prepareDocument(ctx, output);
-      const form = await upload(ctx, [input]);
-      form.append('password', password);
-      return processDocument(ctx, output, 'tools/pdf/' + action, form, {}, request);
+      const file = await readPdf(ctx, input);
+      const { pdf: documents } = await ctx.api.project();
+      return savePdf(ctx, output, await documents[action](file, { ...request, signal: ctx.signal, password }));
     });
 
   register('extract_pdf_content',
@@ -169,7 +169,11 @@ export function registerDocuments(register: Register) {
     async ({ input, output, action, ranges, ...request }, ctx) => {
       await ctx.files.prepare(output, action === 'text' ? 'text/plain' : 'image/png');
       if (action === 'images') await ctx.files.prepare(sibling(output, 'image1'), 'image/png');
-      return processDocument(ctx, output, 'tools/pdf/' + action, await upload(ctx, [input]), { ranges }, request);
+      const file = await readPdf(ctx, input);
+      const { pdf: documents } = await ctx.api.project();
+      const options = { ...request, signal: ctx.signal, ranges };
+      if (action === 'images') return saveDocument(ctx, output, await documents.images(file, options));
+      return savePdf(ctx, output, await documents.text(file, options));
     });
 
   register('split_pdf',
@@ -180,8 +184,10 @@ export function registerDocuments(register: Register) {
       for (let part = 1; part <= expectedParts; part++) {
         await ctx.files.prepare(sibling(output, 'part' + part), 'application/pdf');
       }
-      return processDocument(ctx, output, 'tools/pdf/split', await upload(ctx, [input]),
-        { splitMode: ranges ? 'ranges' : 'pages', ranges }, request);
+      const file = await readPdf(ctx, input);
+      const { pdf: documents } = await ctx.api.project();
+      const selection = ranges ? { splitMode: 'ranges' as const, ranges } : { splitMode: 'pages' as const };
+      return saveDocument(ctx, output, await documents.split(file, { ...request, signal: ctx.signal, ...selection }));
     });
 
   register('organize_pdf',
@@ -194,10 +200,11 @@ export function registerDocuments(register: Register) {
       if (sources.size !== inputs.length || Math.max(...sources) !== inputs.length) {
         throw new ToolError('INVALID_INPUT', 'Reference every supplemental PDF in the page list.');
       }
-      const layout = pages.map(({ source = 1, page, rotation = 0 }) =>
-        (source === 1 ? '' : source + '/') + page + ':' + rotation).join(',');
       await prepareDocument(ctx, output);
-      return processDocument(ctx, output, 'tools/pdf/organize', await upload(ctx, inputs), { layout }, request);
+      const files = await ctx.files.readMany(inputs, pdf, ctx.signal);
+      const { pdf: documents } = await ctx.api.project();
+      const layout = pages.map(({ source = 1, page, rotation = 0 }) => ({ source, page, rotation }));
+      return savePdf(ctx, output, await documents.organize(files, { ...request, signal: ctx.signal, layout }));
     });
   registerCreation(register);
 }

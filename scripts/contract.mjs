@@ -5,7 +5,7 @@ const [file, mode] = process.argv.slice(2);
 if (!file || (mode && mode !== '--write')) {
   throw new Error('Pass the reviewed backend OpenAPI export and optionally --write to refresh the test fixture.');
 }
-const api = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+const api = JSON.parse(readFileSync(file === '-' ? 0 : file, 'utf8').replace(/^\uFEFF/, ''));
 const schemas = api.components.schemas;
 const routes = {};
 const fixture = new URL('../test/contract.json', import.meta.url);
@@ -27,9 +27,16 @@ for (const [path, methods] of Object.entries(api.paths)) {
       if (path.endsWith('/tools/artifacts')) rule.kinds = sorted(body.properties.kind.enum);
     }
     const query = params.filter((p) => p.in === 'query').map((p) => p.name);
-    const headers = params.filter((p) => p.in === 'header' && p.required).map((p) => p.name);
+    // Some exports repeat the same HTTP header with different casing.
+    const headers = new Set();
+    const optional = new Set();
+    for (const p of params.filter((p) => p.in === 'header')) {
+      (p.required ? headers : optional).add(p.name.toLowerCase());
+    }
+    for (const name of headers) optional.delete(name);
     if (query.length) rule.query = sorted(query);
-    if (headers.length) rule.headers = sorted(headers);
+    if (headers.size) rule.headers = sorted(headers);
+    if (optional.size) rule.optionalHeaders = sorted(optional);
     routes[route] = rule;
   }
 }

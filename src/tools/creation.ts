@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { passwordRef } from '../passwords.js';
-import { appendUpload, prepareDocument, processDocument } from '../documents.js';
+import { prepareDocument, savePdf } from '../documents.js';
 import { documentTypes } from '../files.js';
 import {
   docxOptions, xlsxOptions, pptxOptions, websiteOptions, validCapture, validSheet,
@@ -67,15 +67,25 @@ export function registerCreation(register: Register) {
       if ('input' in source) {
         const extension = ('.' + source.type) as keyof typeof documentTypes;
         const [file] = await ctx.files.readMany([source.input], { [extension]: documentTypes[extension] }, ctx.signal);
-        const form = new FormData();
-        if (Object.keys(pdf).length) form.append('pdf', JSON.stringify(pdf));
-        appendUpload(form, file!);
-        return processDocument(ctx, output, 'tools/pdf/' + source.type + '-to-pdf', form, source.options ?? {}, request);
+        const { pdf: documents } = await ctx.api.project();
+        const result = await documents.fromOffice(source.type, file!, {
+          ...request, signal: ctx.signal, source: source.options, pdf: Object.keys(pdf).length ? pdf : undefined,
+        });
+        return savePdf(ctx, output, result);
       }
-      const { type, ...fields } = source;
-      const route = type === 'html' || type === 'website' ? 'tools/pdf/' + type + '-to-pdf' : 'transforms/pdf';
-      if ('capture' in fields && fields.capture) fields.capture = { ...captureDefaults, ...fields.capture };
-      return processDocument(ctx, output, route, { ...fields, ...pdf }, {}, request);
+      const { pdf: documents } = await ctx.api.project();
+      const operation = { ...request, signal: ctx.signal };
+      if (source.type === 'html' || source.type === 'website') {
+        const capture = source.capture && { ...captureDefaults, ...source.capture };
+        if (source.type === 'html') {
+          const { type: _type, ...html } = source;
+          return savePdf(ctx, output, await documents.fromHtml({ ...html, capture, ...pdf }, operation));
+        }
+        const { type: _type, ...website } = source;
+        return savePdf(ctx, output, await documents.fromWebsite({ ...website, capture, ...pdf }, operation));
+      }
+      const { type: _type, ...image } = source;
+      return savePdf(ctx, output, await documents.fromImage({ ...image, ...pdf }, operation));
     });
 
   register('capture_html',
@@ -86,6 +96,8 @@ export function registerCreation(register: Register) {
         .refine(validCapture).optional(),
     }).refine(withinLimit), 'create', async ({ output, html, css, options, ...request }, ctx) => {
       await ctx.files.prepare(output, 'image/' + (options?.format ?? 'png'));
-      return processDocument(ctx, output, 'tools/html/capture', { html, css, ...options }, {}, request);
+      const { conversions } = await ctx.api.project();
+      const result = await conversions.captureHtml({ html, css, ...options }, { ...request, signal: ctx.signal });
+      return ctx.files.save(output, [result], ctx.signal);
     });
 }

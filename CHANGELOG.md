@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Updated `@imazeo/sdk` from 1.1.1 to 1.2.1. Document processing, conversions, artifact uploads, project summaries, credit quotes and operation lookups now use native SDK methods.
+- Added render selection `all`, conditional transformation downloads and scan feedback for designed QR codes and barcodes.
+- Checked the SDK against the reviewed project API contract and added hosted MCP setup alongside local stdio instructions.
+
 ## 1.1.0
 
 - Allowed dynamic QR appearance updates without a caller-supplied payload. The server resolves the managed redirect URL and accepts QR design options.

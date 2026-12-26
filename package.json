@@ -26,7 +26,7 @@
   "homepage": "https://imazeo.com/docs/mcp/",
   "publishConfig": { "access": "public", "registry": "https://registry.npmjs.org" },
   "dependencies": {
-    "@imazeo/sdk": "1.1.1",
+    "@imazeo/sdk": "1.2.1",
     "@modelcontextprotocol/server": "2.4.0",
     "zod": "^4.1.13"
   },

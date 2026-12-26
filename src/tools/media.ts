@@ -2,19 +2,19 @@ import { z } from 'zod';
 import { passwordRef } from '../passwords.js';
 import type { BinaryResult, ProcessingResult } from '@imazeo/sdk';
 import type { Register, ToolContext } from '../server.js';
-import { appendUpload, saveDocument } from '../documents.js';
+import { saveDocument } from '../documents.js';
 import { ToolError } from '../errors.js';
 import { imageTypes, documentTypes, pdfPages } from '../files.js';
 import {
   barcodeOptions, confirmation, httpUrl, id, output, pathInput, pdfQuery, pdfSelection,
-  pagination, processing, qrOptions, rasterFormat, renderPages, transformOptions,
+  pagination, processing, qrOptions, rasterFormat, renderPages, renderSelection, transformOptions,
 } from '../schemas.js';
 
 const pdf = { '.pdf': documentTypes['.pdf'] };
 const codeMime = (format?: string) => format === 'svg' ? 'image/svg+xml' : 'image/png';
 const previewTypes = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 const codeTypes = { '.png': 'image/png', '.svg': 'image/svg+xml' };
-const generated = ['pdf_html', 'pdf_website', 'pdf_image', 'pdf_docx', 'pdf_xlsx', 'pdf_pptx'];
+const generated = ['pdf_html', 'pdf_website', 'pdf_image', 'pdf_docx', 'pdf_xlsx', 'pdf_pptx'] as const;
 const artifactTypes = {
   pdf_compress: pdf, pdf_flatten: pdf, pdf_repair: pdf, pdf_text: { '.txt': 'text/plain' },
   pdf_images: { '.png': 'image/png' }, pdf_ocr: pdf, pdf_pdfa: pdf, pdf_metadata: pdf,
@@ -25,15 +25,25 @@ const artifactTypes = {
   qr: codeTypes, barcode: codeTypes, pdf_render: previewTypes,
   pdf_merge: pdf, pdf_extract: pdf, image_transform: imageTypes,
 };
+function isGeneratedPdf(kind: string): kind is typeof generated[number] {
+  return generated.some((value) => value === kind);
+}
 const previewKind = z.enum(Object.keys(artifactTypes) as (keyof typeof artifactTypes)[]);
 const artifactKind = z.enum([...previewKind.options, 'docx_render', 'xlsx_render', 'pptx_render', 'website_capture']);
 const mediaSource = z.enum(['original', 'transform', 'artifact']);
+const transformTag = z.string().regex(/^"[a-f0-9]{64}"$/i);
 
 function binaryMetadata(result: BinaryResult) {
+  const warnings = result.headers['x-code-warnings']?.split(',').map((value) => value.trim());
   return {
     contentType: result.contentType,
     transformationId: result.transformationId,
     cache: result.cache,
+    etag: transformTag.safeParse(result.etag).data,
+    scan: result.headers['x-code-scan'] === 'exact' ? {
+      exact: true,
+      warnings: ['dense', 'logo', 'stress-failed'].filter((warning) => warnings?.includes(warning)),
+    } : undefined,
   };
 }
 
@@ -117,18 +127,21 @@ export function registerMedia(register: Register) {
   register('render_pdf',
     'Upload a local PDF to Imazeo to render up to 10 selected pages as images. May spend credits. Multiple pages use a -pN filename suffix.',
     z.strictObject({
-      input: pathInput, output, selection: pdfSelection.optional(),
+      input: pathInput, output, selection: renderSelection.optional(),
       format: rasterFormat.optional(), scale: z.number().min(0.5).max(2).optional(),
       quality: z.int().min(1).max(100).optional(), ...processing,
     }), 'create',
     async ({ input, output, selection, format, scale, quality, quoteId, idempotencyKey }, ctx) => {
-      const pages = renderPages(selection);
+      const all = selection?.mode === 'all';
+      const pages = all ? Array.from({ length: 10 }, (_, i) => i + 1) : renderPages(selection);
       if (pages.length > 10) throw new ToolError('INVALID_SELECTION', 'Select up to 10 pages per render.');
       const mime = 'image/' + (format ?? 'png');
+      // With all, either a single file or numbered pages may come back after billing.
+      if (all) await ctx.files.prepare(output, mime);
       await ctx.files.prepare(output, mime, pages.length === 1 ? undefined : pages);
       const [file] = await ctx.files.readMany([input], pdf, ctx.signal);
       const result = await (await ctx.api.project()).pdf.render(file!, {
-        ...pdfQuery(selection), format, scale, quality, quoteId, idempotencyKey, signal: ctx.signal,
+        ...(all ? { all: true } : pdfQuery(selection)), format, scale, quality, quoteId, idempotencyKey, signal: ctx.signal,
       });
       return ctx.files.save(output, 'data' in result
         ? [{ ...result, pageNumber: result.pdfPage }]
@@ -162,8 +175,10 @@ export function registerMedia(register: Register) {
     z.strictObject({
       source: z.enum(['original', 'transform', 'artifact', 'conversion']),
       id, output,
-    }), 'download',
-    async ({ source, id, output }, ctx) => {
+      ifNoneMatch: transformTag.optional().describe('Quoted etag from a previous transform download. If unchanged, no file is written.'),
+    }).refine(({ source, ifNoneMatch }) => source === 'transform' || ifNoneMatch === undefined,
+      'Only transform downloads accept ifNoneMatch.'), 'download',
+    async ({ source, id, output, ifNoneMatch }, ctx) => {
       await ctx.files.prepare(output);
       const sdk = await ctx.api.project();
       const downloads = {
@@ -174,11 +189,13 @@ export function registerMedia(register: Register) {
           }
           return result;
         },
-        transform: () => sdk.transforms.download(id, { signal: ctx.signal }),
+        transform: () => sdk.transforms.download(id, { signal: ctx.signal, ifNoneMatch }),
         artifact: () => sdk.artifacts.download(id),
         conversion: () => sdk.conversions.download(id),
       };
-      return saveResult(await downloads[source](), output, ctx);
+      const result = await downloads[source]();
+      if (result.notModified) return { notModified: true, etag: ifNoneMatch, files: [] };
+      return saveResult(result, output, ctx);
     });
 
   register('list_originals',
@@ -256,30 +273,26 @@ export function registerMedia(register: Register) {
       if (passwordRef !== undefined && usePassword === false) {
         throw new ToolError('INVALID_INPUT', 'Remove usePassword: false when selecting a password reference.');
       }
-      const requiresPassword = kind === 'pdf_protect' || usePassword || passwordRef !== undefined;
-      if (requiresPassword && kind !== 'pdf_protect' && !generated.includes(kind)) {
+      const generatedPdf = isGeneratedPdf(kind);
+      const needsPassword = kind === 'pdf_protect' || usePassword || passwordRef !== undefined;
+      if (needsPassword && kind !== 'pdf_protect' && !generatedPdf) {
         throw new ToolError('INVALID_INPUT', 'Only protected or generated PDFs accept a password.');
       }
-      const password = requiresPassword ? api.password(passwordRef) : undefined;
+      const password = needsPassword ? api.password(passwordRef) : undefined;
       const [file] = await files.readMany([input], artifactTypes[kind], signal);
       if (!file?.contentType) {
         throw new ToolError('INVALID_FILE_TYPE', 'The preview must have a supported media extension.');
       }
-      const form = new FormData();
-      form.append('kind', kind);
-      form.append('displayName', name);
-      form.append('contentType', file.contentType);
-      if (sourceImageId) form.append('sourceImageId', sourceImageId);
-      if (requestSnapshot) {
-        if (/"(?:password|passwordRef|apiKey|authorization)"\s*:/i.test(JSON.stringify(requestSnapshot))) {
-          throw new ToolError('INVALID_INPUT', 'Exclude credentials and passwords from saved settings.');
-        }
-        form.append('requestSnapshot', JSON.stringify(requestSnapshot));
+      if (requestSnapshot && /"(?:password|passwordRef|apiKey|authorization)"\s*:/i.test(JSON.stringify(requestSnapshot))) {
+        throw new ToolError('INVALID_INPUT', 'Exclude credentials and passwords from saved settings.');
       }
-      if (password !== undefined) form.append('password', password);
-      appendUpload(form, file);
-      const artifact = await api.postJson('tools/artifacts', form, file.data.byteLength);
-      const { requestSnapshot: _snapshot, ...metadata } = artifact;
+      const settings = { displayName: name, contentType: file.contentType, sourceImageId, requestSnapshot };
+      const inputOptions = kind === 'pdf_protect'
+        ? { ...settings, kind, password: password! }
+        : generatedPdf
+          ? { ...settings, kind, password }
+          : { ...settings, kind };
+      const { requestSnapshot: _snapshot, ...metadata } = await (await api.project()).artifacts.save(file, inputOptions);
       return { artifact: metadata };
     });
 }

@@ -166,7 +166,11 @@
       ]
     },
     "GET /v1/projects/{projectId}/transforms/{id}": {},
-    "GET /v1/projects/{projectId}/transforms/{id}/content": {},
+    "GET /v1/projects/{projectId}/transforms/{id}/content": {
+      "optionalHeaders": [
+        "if-none-match"
+      ]
+    },
     "PATCH /v1/projects/{projectId}/dynamic-codes/{id}": {
       "type": "application/json",
       "body": [
@@ -181,7 +185,6 @@
         "expectedRevision"
       ],
       "headers": [
-        "Idempotency-Key",
         "idempotency-key"
       ]
     },
@@ -214,8 +217,8 @@
         "unwrapSdt"
       ],
       "headers": [
-        "Idempotency-Key",
-        "X-Quote-ID"
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/conversions/pptx": {
@@ -234,8 +237,8 @@
         "scale"
       ],
       "headers": [
-        "Idempotency-Key",
-        "X-Quote-ID"
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/conversions/website": {
@@ -271,8 +274,8 @@
         "width"
       ],
       "headers": [
-        "Idempotency-Key",
-        "X-Quote-ID"
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/conversions/xlsx": {
@@ -296,8 +299,8 @@
         "showGridLines"
       ],
       "headers": [
-        "Idempotency-Key",
-        "X-Quote-ID"
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/conversions/{id}/cancel": {},
@@ -326,7 +329,6 @@
         "name"
       ],
       "headers": [
-        "Idempotency-Key",
         "idempotency-key"
       ]
     },
@@ -339,7 +341,7 @@
         "file"
       ],
       "headers": [
-        "X-Upload-Length"
+        "x-upload-length"
       ]
     },
     "POST /v1/projects/{projectId}/operations/lookup": {
@@ -421,6 +423,10 @@
       "required": [
         "content",
         "type"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/html/capture": {
@@ -446,6 +452,10 @@
       ],
       "required": [
         "html"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/pdf/compress": {
@@ -458,6 +468,10 @@
       ],
       "query": [
         "level"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/pdf/crop": {
@@ -472,6 +486,10 @@
         "cropBox",
         "preview",
         "ranges"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/pdf/crop/source": {
@@ -512,6 +530,10 @@
         "repairBrokenRelationships",
         "scale",
         "unwrapSdt"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/pdf/extract": {
@@ -526,6 +548,10 @@
         "pages",
         "rangeEnd",
         "rangeStart"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/pdf/flatten": {
@@ -539,6 +565,10 @@
       "query": [
         "preview",
         "target"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/pdf/form-fields": {
@@ -553,6 +583,10 @@
       ],
       "query": [
         "preview"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/pdf/form-fields/source": {
@@ -584,6 +618,10 @@
       ],
       "required": [
         "html"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/pdf/images": {
@@ -596,6 +634,10 @@
       ],
       "query": [
         "ranges"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/pdf/info": {
@@ -605,6 +647,10 @@
       ],
       "required": [
         "file"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/pdf/merge": {
@@ -614,6 +660,10 @@
       ],
       "required": [
         "file"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/pdf/metadata": {
@@ -630,6 +680,10 @@
       ],
       "query": [
         "preview"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/pdf/metadata/source": {
@@ -654,6 +708,10 @@
         "preview",
         "ranges",
         "recognitionQuality"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/pdf/organize": {
@@ -666,6 +724,10 @@
       ],
       "query": [
         "layout"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/pdf/organize/thumbnails": {
@@ -694,6 +756,10 @@
         "preview",
         "ranges",
         "startNumber"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/pdf/pdfa": {
@@ -707,6 +773,10 @@
       "query": [
         "part",
         "preview"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/pdf/pptx-to-pdf": {
@@ -722,6 +792,10 @@
         "engine",
         "page",
         "scale"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/pdf/protect": {
@@ -733,6 +807,10 @@
       "required": [
         "file",
         "password"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/pdf/redact": {
@@ -747,6 +825,10 @@
       ],
       "query": [
         "preview"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/pdf/redact/source": {
@@ -777,6 +859,10 @@
         "rangeEnd",
         "rangeStart",
         "scale"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/pdf/repair": {
@@ -789,6 +875,10 @@
       ],
       "query": [
         "preview"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/pdf/resize": {
@@ -807,6 +897,10 @@
         "ranges",
         "scaling",
         "widthMm"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/pdf/split": {
@@ -820,6 +914,10 @@
       "query": [
         "ranges",
         "splitMode"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/pdf/text": {
@@ -832,6 +930,10 @@
       ],
       "query": [
         "ranges"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/pdf/unlock": {
@@ -843,6 +945,10 @@
       "required": [
         "file",
         "password"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/pdf/watermark": {
@@ -866,6 +972,10 @@
         "rotation",
         "size",
         "type"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/pdf/website-to-pdf": {
@@ -890,6 +1000,10 @@
       ],
       "required": [
         "url"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/pdf/xlsx-to-pdf": {
@@ -910,6 +1024,10 @@
         "scale",
         "sheet",
         "showGridLines"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/tools/qr": {
@@ -927,6 +1045,10 @@
       ],
       "required": [
         "content"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/transforms": {
@@ -937,6 +1059,10 @@
         "mode",
         "transform",
         "url"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     },
     "POST /v1/projects/{projectId}/transforms/pdf": {
@@ -954,6 +1080,10 @@
         "preview",
         "transform",
         "url"
+      ],
+      "optionalHeaders": [
+        "idempotency-key",
+        "x-quote-id"
       ]
     }
   }
